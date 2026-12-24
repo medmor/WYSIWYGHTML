@@ -1,18 +1,10 @@
 /**
- * Live page-boundary overlay for the editor.
+ * Live page-boundary overlay for the TipTap editor.
  *
- * The document stays a single continuous editable — CKEditor owns one DOM
- * root, so true reflow pagination would require splitting the model. Instead
- * we draw A4 page boundaries and page numbers on top of the canvas as a
- * visual guide while typing. The overlay lives inside
- * `.editor-container__editor`, so it inherits the zoom transform and stays
- * aligned with the page.
- *
- * Limitation: a page's top/bottom margin is only applied to the whole
- * editable, so the first line of a page starts at the boundary (there is no
- * per-page top margin) and content can sit near a boundary. The boundary is a
- * guide, not a hard split. PDF export is unchanged (Chromium paginates at
- * export time).
+ * Binds to `editor.view.dom` (the ProseMirror root) and draws A4 page
+ * boundaries and page numbers on top of the paper canvas as a visual guide
+ * while typing. The overlay lives inside `.editor-container__editor`, so it
+ * inherits the zoom transform and stays aligned with the page.
  */
 
 import { PAGE } from './pageConfig.js';
@@ -37,17 +29,16 @@ class PaginationManager {
 	}
 
 	/**
-	 * @param {import('ckeditor5').Editor} editor
+	 * @param {import('@tiptap/core').Editor} editor
 	 */
 	init(editor) {
 		this.editor = editor;
-		this.editable = editor.ui.getEditableElement();
+		this.editable = editor.view.dom;
 		this.container = document.querySelector('.editor-container__editor');
 		this.root = document.querySelector('.editor-container');
 
 		if (!this.editable || !this.container || !this.root) return;
 
-		// Follow content height/width changes (typing, images loading, etc.).
 		if (typeof ResizeObserver !== 'undefined') {
 			this.observer = new ResizeObserver(this.onResize);
 			this.observer.observe(this.editable);
@@ -106,7 +97,7 @@ class PaginationManager {
 		}
 	}
 
-	/** Re-apply the mode class (fullscreen restores container classes) and redraw. */
+	/** Re-apply the mode class (e.g. after fullscreen or zoom changes) and redraw. */
 	refresh() {
 		if (!this.enabled || !this.root) return;
 		this.root.classList.add('editor-container_paginated');

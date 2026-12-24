@@ -10,13 +10,13 @@
       padding: 0;
       box-sizing: border-box;
     }
-    
+
     body {
       background: #f0f0f0;
       padding: 20px;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
-    
+
     #toolbar {
       position: fixed;
       top: 0;
@@ -28,10 +28,10 @@
       justify-content: space-between;
       align-items: center;
       z-index: 1000;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
       gap: 16px;
     }
-    
+
     #toolbar h1 {
       color: white;
       font-size: 16px;
@@ -44,25 +44,6 @@
       gap: 12px;
     }
 
-    #toolbar label {
-      color: #ccc;
-      font-size: 14px;
-    }
-
-    #toolbar select {
-      background: #444;
-      color: white;
-      border: 1px solid #666;
-      padding: 6px 10px;
-      border-radius: 4px;
-      font-size: 14px;
-      cursor: pointer;
-    }
-
-    #toolbar select:focus {
-      outline: 2px solid #4a90d9;
-    }
-    
     #toolbar button {
       background: #4a90d9;
       color: white;
@@ -72,18 +53,16 @@
       cursor: pointer;
       font-size: 14px;
     }
-    
+
     #toolbar button:hover {
       background: #357abd;
     }
-    
 
-    
     #content-container {
       margin-top: 60px;
       max-width: 100%;
     }
-    
+
     #print-content {
       background: white;
       width: 210mm;
@@ -92,10 +71,16 @@
       padding: 15mm;
       box-shadow: 0 2mm 4mm rgba(0, 0, 0, 0.2);
       box-sizing: border-box;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Lato', 'Cairo', 'Amiri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       font-size: 12pt;
       line-height: 1.6;
       color: #222;
+    }
+
+    #print-content h1 {
+      font-size: 1.85em;
+      font-weight: 700;
+      margin: 1em 0 0.5em;
     }
 
     #print-content h2 {
@@ -121,6 +106,20 @@
       margin: 0.6em 0 0.2em;
     }
 
+    #print-content h5 {
+      font-size: 1.02em;
+      font-weight: 600;
+      margin: 0.5em 0 0.2em;
+    }
+
+    #print-content h6 {
+      font-size: 0.95em;
+      font-weight: 600;
+      margin: 0.5em 0 0.2em;
+      color: #555;
+      text-transform: uppercase;
+    }
+
     #print-content table {
       width: 100%;
       border-collapse: collapse;
@@ -131,17 +130,13 @@
     #print-content table td {
       border: 1px solid #d1d5db;
       padding: 8px 12px;
+      vertical-align: top;
     }
 
     #print-content table th {
       background: #f3f4f6;
       font-weight: 600;
-    }
-
-    #print-content figure {
-      margin: 1em auto;
-      max-width: 100%;
-      text-align: center;
+      text-align: start;
     }
 
     #print-content img {
@@ -163,6 +158,39 @@
     #print-content ol {
       margin: 0.5em 0;
       padding-left: 1.5em;
+    }
+
+    #print-content ul[data-type="taskList"] {
+      list-style: none;
+      padding-left: 0;
+    }
+
+    #print-content ul[data-type="taskList"] li {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    #print-content hr {
+      border: none;
+      border-top: 1px solid #d1d5db;
+      margin: 1em 0;
+    }
+
+    #print-content sub,
+    #print-content sup {
+      font-size: 0.75em;
+      line-height: 0;
+      position: relative;
+      vertical-align: baseline;
+    }
+
+    #print-content sup {
+      top: -0.45em;
+    }
+
+    #print-content sub {
+      bottom: -0.25em;
     }
 
     #print-content blockquote {
@@ -206,34 +234,38 @@
       padding-right: 1.5em;
     }
 
+    #print-content[dir="rtl"] ul[data-type="taskList"] {
+      padding-right: 0;
+    }
+
     #print-content[dir="rtl"] blockquote {
       border-left: none;
       border-right: 4px solid #d1d5db;
       border-radius: 8px 0 0 8px;
     }
-    
+
     /* Print styles */
     @media print {
       body {
         background: white;
         padding: 0;
       }
-      
+
       #toolbar {
         display: none !important;
       }
-      
+
       #content-container {
         margin-top: 0;
       }
-      
+
       #print-content {
         box-shadow: none;
         margin: 0;
         width: 100%;
         padding: 0;
       }
-      
+
       @page {
         size: A4;
         margin: 0;
@@ -248,7 +280,7 @@
       <button id="save-pdf-btn">Enregistrer en PDF</button>
     </div>
   </div>
-  
+
   <div id="content-container">
     <div id="print-content">
       <p>Chargement...</p>
@@ -257,39 +289,6 @@
 
   <script>
     let currentMargins = { top: 15, right: 15, bottom: 15, left: 15 };
-    let currentLang = 'fr';
-
-    const PRINT_I18N = {
-      fr: {
-        title: 'Exporter en PDF',
-        margins: 'Marges :',
-        saveBtn: 'Enregistrer en PDF',
-        loading: 'Chargement...',
-        empty: 'Aucun contenu',
-        saved: 'PDF enregistré: ',
-        error: 'Erreur: '
-      },
-      ar: {
-        title: 'تصدير PDF',
-        margins: 'الهوامش:',
-        saveBtn: 'حفظ PDF',
-        loading: 'جارٍ التحميل...',
-        empty: 'لا يوجد محتوى',
-        saved: 'تم حفظ PDF: ',
-        error: 'خطأ: '
-      }
-    };
-
-    function translatePrintUI(lang) {
-      currentLang = lang === 'ar' ? 'ar' : 'fr';
-      const s = PRINT_I18N[currentLang];
-      document.documentElement.setAttribute('lang', currentLang);
-      document.documentElement.setAttribute('dir', currentLang === 'ar' ? 'rtl' : 'ltr');
-      const title = document.getElementById('toolbar-title');
-      if (title) title.textContent = s.title;
-      const saveBtn = document.getElementById('save-pdf-btn');
-      if (saveBtn) saveBtn.textContent = s.saveBtn;
-    }
 
     function applyMargins(marginMm) {
       currentMargins = { top: marginMm, right: marginMm, bottom: marginMm, left: marginMm };
@@ -306,23 +305,21 @@
           try {
             const result = await window.electronAPI.saveToPdf(currentMargins);
             if (result.success) {
-              alert(PRINT_I18N[currentLang].saved + result.filePath);
+              alert('PDF enregistré : ' + result.filePath);
             } else if (result.error !== 'Cancelled') {
-              alert(PRINT_I18N[currentLang].error + result.error);
+              alert('Erreur : ' + result.error);
             }
           } catch (err) {
             console.error('[Print Preview] Save error:', err);
-            alert(PRINT_I18N[currentLang].error + err.message);
+            alert('Erreur : ' + err.message);
           }
         });
       }
     });
 
     window.electronAPI.onPrintContent((data) => {
-      translatePrintUI(data.lang || 'fr');
-
       const contentDiv = document.getElementById('print-content');
-      contentDiv.innerHTML = data.content || '<p>' + PRINT_I18N[currentLang].empty + '</p>';
+      contentDiv.innerHTML = data.content || '<p>Aucun contenu</p>';
       contentDiv.setAttribute('dir', data.dir === 'rtl' ? 'rtl' : 'ltr');
       contentDiv.setAttribute('lang', data.lang || 'fr');
 

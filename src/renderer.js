@@ -1,79 +1,19 @@
 /**
- * CKEditor 5 Renderer Entry Point
- * This file is bundled by Vite and loaded by index.html
+ * TipTap (ProseMirror) Renderer Entry Point
+ * Bundled by Vite and loaded by index.html
  */
 
-import {
-	DecoupledEditor,
-	Autosave,
-	Essentials,
-	Paragraph,
-	Autoformat,
-	TextTransformation,
-	Mention,
-	ImageUtils,
-	ImageEditing,
-	Heading,
-	Bold,
-	Italic,
-	Underline,
-	Strikethrough,
-	Subscript,
-	Superscript,
-	Code,
-	FontBackgroundColor,
-	FontColor,
-	FontFamily,
-	FontSize,
-	Indent,
-	IndentBlock,
-	Alignment,
-	Link,
-	AutoLink,
-	HorizontalLine,
-	ImageBlock,
-	ImageToolbar,
-	ImageInline,
-	ImageInsertViaUrl,
-	ImageResize,
-	AutoImage,
-	CloudServices,
-	ImageUpload,
-	ImageStyle,
-	LinkImage,
-	ImageCaption,
-	ImageTextAlternative,
-	List,
-	TodoList,
-	Table,
-	TableToolbar,
-	TableCaption,
-	Emoji,
-	Fullscreen,
-	MediaEmbed,
-	PasteFromMarkdownExperimental,
-	BlockQuote,
-	CodeBlock,
-	Style,
-	GeneralHtmlSupport,
-	PlainTableOutput,
-	RemoveFormat,
-	ShowBlocks,
-	HtmlComment,
-	BalloonToolbar,
-	BlockToolbar
-} from 'ckeditor5';
-
-import frTranslations from 'ckeditor5/translations/fr.js';
-import arTranslations from 'ckeditor5/translations/ar.js';
-import 'ckeditor5/ckeditor5.css';
 import './style.css';
 
-// AI Integration imports
-import { AIFeatures } from './aiFeatures.js';
+// Core TipTap editor & HTML formatter
+import { createTipTapEditor, resetEditorContent } from './editor/createEditor.js';
+import { parseIncomingHtml, formatSaveHtml, cleanHtml } from './htmlFormatter.js';
 
-// Grammalecte grammar checking
-import { GrammalectePlugin } from './grammalectePlugin.js';
+// Grammalecte ProseMirror Decoration extension
+import { GrammalecteExtension } from './grammalectePlugin.js';
+
+// AI Integration
+import { AIFeatures } from './aiFeatures.js';
 
 // Live pagination (visual A4 page boundaries)
 import { paginationManager } from './pagination.js';
@@ -83,11 +23,19 @@ import { PAGE, MARGIN_PRESETS_MM, PAGE_MARGIN_STORAGE_KEY } from './pageConfig.j
 
 // UI Components
 import { createNavbarHTML, initNavbar } from './components/navbar.js';
+import { initToolbar } from './components/toolbar.js';
 
-// i18n (French / Arabic)
-import { getLanguage, setLanguage, getOtherLanguage, t, getDirection, applyLanguageToDocument } from './i18n.js';
+// French UI strings + document FR/AR direction helpers
+import {
+	getDocLanguage,
+	setDocLanguage,
+	getOtherDocLanguage,
+	getDocDirection,
+	getEditorPlaceholder,
+	t
+} from './i18n.js';
 
-const LICENSE_KEY = 'GPL';
+const AUTOSAVE_DELAY_MS = 5000;
 
 /**
  * Current page margin (mm) from storage, falling back to the configured default.
@@ -110,326 +58,15 @@ function applyPageGeometry(marginMm) {
 	root.setProperty('--page-margin', `${marginMm}mm`);
 }
 
-// Apply the persisted page margin before the editor mounts.
 applyPageGeometry(getPageMargin());
 
-// Unsaved changes tracking
+// Editor state
 let isDirty = false;
-let lastSavedContent = '';
-
-// True while a language switch is reloading the window (bypasses the
-// beforeunload "unsaved changes" guard; the state is preserved in the session).
-let isSwitchingLanguage = false;
-
-function buildEditorConfig(lang = getLanguage()) {
-	const isRtl = getDirection(lang) === 'rtl';
-
-	return {
-	toolbar: {
-		items: [
-			'undo',
-			'redo',
-			'|',
-			'showBlocks',
-			'fullscreen',
-			'|',
-			'grammalecteCheck',
-			'|',
-			'heading',
-			'style',
-			'|',
-			'fontSize',
-			'fontFamily',
-			'fontColor',
-			'fontBackgroundColor',
-			'|',
-			'bold',
-			'italic',
-			'underline',
-			'strikethrough',
-			'subscript',
-			'superscript',
-			'code',
-			'removeFormat',
-			'|',
-			'emoji',
-			'horizontalLine',
-			'link',
-			'insertImageViaUrl',
-			'mediaEmbed',
-			'insertTable',
-			'blockQuote',
-			'codeBlock',
-			'|',
-			'alignment',
-			'|',
-			'bulletedList',
-			'numberedList',
-			'todoList',
-			'outdent',
-			'indent'
-		].filter(item => !isRtl || item !== 'grammalecteCheck'),
-		shouldNotGroupWhenFull: false
-	},
-	plugins: [
-		Alignment,
-		Autoformat,
-		AutoImage,
-		AutoLink,
-		Autosave,
-		BalloonToolbar,
-		BlockQuote,
-		BlockToolbar,
-		Bold,
-		CloudServices,
-		Code,
-		CodeBlock,
-		Emoji,
-		Essentials,
-		FontBackgroundColor,
-		FontColor,
-		FontFamily,
-		FontSize,
-		Fullscreen,
-		GeneralHtmlSupport,
-		...(isRtl ? [] : [GrammalectePlugin]),
-		Heading,
-		HorizontalLine,
-		HtmlComment,
-		ImageBlock,
-		ImageCaption,
-		ImageEditing,
-		ImageInline,
-		ImageInsertViaUrl,
-		ImageResize,
-		ImageStyle,
-		ImageTextAlternative,
-		ImageToolbar,
-		ImageUpload,
-		ImageUtils,
-		Indent,
-		IndentBlock,
-		Italic,
-		Link,
-		LinkImage,
-		List,
-		MediaEmbed,
-		Mention,
-		Paragraph,
-		PasteFromMarkdownExperimental,
-		PlainTableOutput,
-		RemoveFormat,
-		ShowBlocks,
-		Strikethrough,
-		Style,
-		Subscript,
-		Superscript,
-		Table,
-		TableCaption,
-		TableToolbar,
-		TextTransformation,
-		TodoList,
-		Underline
-	],
-	balloonToolbar: ['bold', 'italic', '|', 'link', '|', 'bulletedList', 'numberedList'],
-	blockToolbar: [
-		'fontSize',
-		'fontColor',
-		'fontBackgroundColor',
-		'|',
-		'bold',
-		'italic',
-		'|',
-		'link',
-		'insertTable',
-		'|',
-		'bulletedList',
-		'numberedList',
-		'outdent',
-		'indent'
-	],
-	fontFamily: {
-		options: [
-			'default',
-			'Lato',
-			'Cairo',
-			'Amiri',
-			'Arial',
-			'Georgia',
-			'Trebuchet MS',
-			'Verdana'
-		],
-		supportAllValues: true
-	},
-	fontSize: {
-		options: [10, 12, 14, 'default', 18, 20, 22],
-		supportAllValues: true
-	},
-	fullscreen: {
-		onEnterCallback: container => {
-			container.classList.add(
-				'editor-container',
-				'editor-container_document-editor',
-				'editor-container_include-style',
-				'editor-container_include-fullscreen',
-				'main-container'
-			);
-			paginationManager.refresh();
-		},
-		onLeaveCallback: () => paginationManager.refresh()
-	},
-	heading: {
-		options: [
-			{
-				model: 'paragraph',
-				class: 'ck-heading_paragraph'
-			},
-			{
-				model: 'heading1',
-				view: 'h1',
-				class: 'ck-heading_heading1'
-			},
-			{
-				model: 'heading2',
-				view: 'h2',
-				class: 'ck-heading_heading2'
-			},
-			{
-				model: 'heading3',
-				view: 'h3',
-				class: 'ck-heading_heading3'
-			},
-			{
-				model: 'heading4',
-				view: 'h4',
-				class: 'ck-heading_heading4'
-			},
-			{
-				model: 'heading5',
-				view: 'h5',
-				class: 'ck-heading_heading5'
-			},
-			{
-				model: 'heading6',
-				view: 'h6',
-				class: 'ck-heading_heading6'
-			}
-		]
-	},
-	htmlSupport: {
-		allow: [
-			{
-				name: /^.*$/,
-				styles: true,
-				attributes: true,
-				classes: true
-			}
-		]
-	},
-	image: {
-		resizeUnit: '%',
-		resizeOptions: [
-			{ name: 'resizeImage:original', value: null },
-			{ name: 'resizeImage:25', value: '25' },
-			{ name: 'resizeImage:50', value: '50' },
-			{ name: 'resizeImage:75', value: '75' }
-		],
-		toolbar: ['toggleImageCaption', 'imageTextAlternative', '|', 'resizeImage', '|', 'imageStyle:inline', 'imageStyle:wrapText', 'imageStyle:breakText']
-	},
-	language: {
-		ui: lang,
-		content: lang
-	},
-	licenseKey: LICENSE_KEY,
-	link: {
-		addTargetToExternalLinks: true,
-		defaultProtocol: 'https://',
-		decorators: {
-			toggleDownloadable: {
-				mode: 'manual',
-				label: 'Downloadable',
-				attributes: {
-					download: 'file'
-				}
-			}
-		}
-	},
-	mention: {
-		feeds: [
-			{
-				marker: '@',
-				feed: []
-			}
-		]
-	},
-	placeholder: t('editorPlaceholder'),
-	style: {
-		definitions: [
-			{
-				name: 'Article category',
-				element: 'h3',
-				classes: ['category']
-			},
-			{
-				name: 'Title',
-				element: 'h2',
-				classes: ['document-title']
-			},
-			{
-				name: 'Subtitle',
-				element: 'h3',
-				classes: ['document-subtitle']
-			},
-			{
-				name: 'Info box',
-				element: 'p',
-				classes: ['info-box']
-			},
-			{
-				name: 'CTA Link Primary',
-				element: 'a',
-				classes: ['button', 'button--green']
-			},
-			{
-				name: 'CTA Link Secondary',
-				element: 'a',
-				classes: ['button', 'button--black']
-			},
-			{
-				name: 'Marker',
-				element: 'span',
-				classes: ['marker']
-			},
-			{
-				name: 'Spoiler',
-				element: 'span',
-				classes: ['spoiler']
-			}
-		]
-	},
-	table: {
-		contentToolbar: ['tableColumn', 'tableRow', 'mergeTableCells']
-	},
-	autosave: {
-		save: (editor) => {
-			const api = window.electronAPI;
-			if (!api) return Promise.resolve();
-			const content = getSaveContent(editor);
-			if (window.currentFilePath) {
-				return new Promise(resolve => {
-					api.saveFile(content);
-					markClean();
-					resolve();
-				});
-			}
-			markClean();
-			return Promise.resolve();
-		},
-		waitingTime: 5000
-	},
-	translations: [frTranslations, arTranslations]
-	};
-}
+let lastSavedRawHtml = '';
+let lastSavedDocDir = '';
+let autosaveTimer = null;
+let currentDocLang = getDocLanguage();
+let currentDocDir = getDocDirection(currentDocLang);
 
 // Initialize Navbar component
 const navbarContainer = document.getElementById('navbar-container');
@@ -438,246 +75,236 @@ if (navbarContainer) {
 }
 const navbar = initNavbar();
 
-// Apply the persisted language/direction to the app chrome (html lang/dir,
-// data-i18n elements) now that the navbar exists.
-applyLanguageToDocument();
-
-// Track unsaved changes
-function markDirty() {
-	isDirty = true;
-	if (navbar) navbar.setSaveStatus(true);
+function cancelAutosave() {
+	if (autosaveTimer) {
+		clearTimeout(autosaveTimer);
+		autosaveTimer = null;
+	}
 }
 
-function markClean() {
+function scheduleAutosave(editor) {
+	cancelAutosave();
+	if (!window.electronAPI || !window.currentFilePath) return;
+	autosaveTimer = setTimeout(() => {
+		autosaveTimer = null;
+		if (window.currentFilePath && isDirty) {
+			window.electronAPI.saveFile(getSaveContent(editor));
+		}
+	}, AUTOSAVE_DELAY_MS);
+}
+
+function markDirty() {
+	isDirty = true;
+	navbar?.setSaveStatus(true);
+}
+
+function markClean(editor = window.currentEditor) {
 	isDirty = false;
-	if (window.currentEditor) {
-		lastSavedContent = window.currentEditor.data.get();
+	cancelAutosave();
+	if (editor) {
+		lastSavedRawHtml = editor.getHTML();
+		lastSavedDocDir = currentDocDir;
 	}
-	if (navbar) navbar.setSaveStatus(false);
+	navbar?.setSaveStatus(false);
+}
+
+function hasContentChanged(editor) {
+	return editor.getHTML() !== lastSavedRawHtml || currentDocDir !== lastSavedDocDir;
 }
 
 function checkUnsaved() {
 	return isDirty;
 }
 
-const SESSION_KEY = 'editorSession';
-
 /**
- * Persist the current document so it can be restored after a language switch.
- * @param {import('ckeditor5').Editor} editor
+ * Format editor HTML for saving: clean semantic multi-line HTML with 2-space indent,
+ * wrapped in `<div dir="rtl" lang="ar">` when the document is RTL.
+ *
+ * @param {import('@tiptap/core').Editor} editor
+ * @returns {string}
  */
-function stashSession(editor) {
-	try {
-		sessionStorage.setItem(SESSION_KEY, JSON.stringify({
-			content: editor.data.get(),
-			filePath: window.currentFilePath || null,
-			dirty: isDirty
-		}));
-	} catch (e) {
-		console.error('Could not stash editor session:', e);
-	}
-}
-
-/**
- * Restore the document that was open when switching languages.
- * @param {import('ckeditor5').Editor} editor
- * @param {Object} navbar
- */
-function restoreSession(editor, navbar) {
-	let session = null;
-	try {
-		session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-	} catch (e) {
-		session = null;
-	}
-	if (!session) return;
-
-	sessionStorage.removeItem(SESSION_KEY);
-	if (session.content) {
-		editor.data.set(session.content);
-	}
-	window.currentFilePath = session.filePath || null;
-
-	if (session.filePath) {
-		const fileName = session.filePath.split('/').pop().split('\\').pop();
-		document.title = `WYSIWYG HTML Editor : ${fileName}`;
-		if (navbar) navbar.setFilePath(fileName);
-	} else {
-		document.title = t('appTitleNew');
-		if (navbar) navbar.setFilePath(t('newDocument'));
-	}
-
-	if (session.dirty) {
-		isDirty = true;
-		if (navbar) navbar.setSaveStatus(true);
-	} else {
-		markClean();
-	}
-}
-
-/**
- * Wire the FR/AR language toggle. CKEditor 5 cannot change its UI language at
- * runtime, so we stash the document, persist the language and reload.
- * @param {import('ckeditor5').Editor} editor
- */
-function setupLanguageToggle(editor) {
-	const toggle = document.getElementById('language-toggle');
-	if (!toggle) return;
-
-	toggle.addEventListener('click', () => {
-		stashSession(editor);
-		setLanguage(getOtherLanguage());
-		isSwitchingLanguage = true;
-		window.location.reload();
+function getSaveContent(editor) {
+	return formatSaveHtml(editor.getHTML(), {
+		isRtl: currentDocDir === 'rtl',
+		lang: currentDocLang
 	});
 }
 
 /**
- * RTL documents wrap their content in a self-describing `<div dir="rtl">` so
- * the direction survives outside the app (opening the fragment in a browser,
- * printing, sharing). Already-wrapped content is left untouched so RTL files
- * saved while the app is in LTR mode keep their direction.
- * @param {import('ckeditor5').Editor} editor
- * @returns {string}
- */
-function getSaveContent(editor) {
-	const content = editor.data.get();
-	const hasRtlWrapper = /^\s*<div[^>]*\sdir=["']rtl["']/i.test(content);
-	if (hasRtlWrapper) {
-		return content;
-	}
-	if (editor.locale.contentLanguageDirection === 'rtl') {
-		return `<div dir="rtl" lang="${editor.locale.contentLanguage}">${content}</div>`;
-	}
-	return content;
-}
-
-/**
- * Payload for the PDF export window, including the document direction/lang so
- * print.html renders mixed-direction documents correctly.
- * @param {import('ckeditor5').Editor} editor
- * @returns {Object}
+ * Payload for the PDF export window, including the active document direction/lang.
+ * @param {import('@tiptap/core').Editor} editor
  */
 function getPdfPayload(editor) {
 	const margin = getPageMargin();
 	return {
-		content: editor.data.get(),
+		content: cleanHtml(editor.getHTML()),
 		margins: { top: margin, right: margin, bottom: margin, left: margin },
-		dir: editor.locale.contentLanguageDirection,
-		lang: editor.locale.contentLanguage
+		dir: currentDocDir,
+		lang: currentDocLang
 	};
 }
 
-// Initialize CKEditor
-DecoupledEditor.create(document.querySelector('#editor'), buildEditorConfig())
-	.then(editor => {
-		// Attach toolbar and menu bar to the DOM
-		document.querySelector('#editor-toolbar').appendChild(editor.ui.view.toolbar.element);
-		document.querySelector('#editor-menu-bar').appendChild(editor.ui.view.menuBarView.element);
+/**
+ * Switch the editor document direction/language live (FR LTR <-> AR RTL)
+ * without reloading the window. App UI remains in French.
+ */
+function applyDocDirection(editor, toolbar, lang, { persist = true } = {}) {
+	currentDocLang = lang === 'ar' ? 'ar' : 'fr';
+	currentDocDir = getDocDirection(currentDocLang);
 
-		// Make editor available globally
-		window.currentEditor = editor;
+	if (persist) {
+		setDocLanguage(currentDocLang);
+	}
 
-		// Restore the document that was open when switching languages
-		restoreSession(editor, navbar);
+	const dom = editor.view.dom;
+	dom.setAttribute('dir', currentDocDir);
+	dom.setAttribute('lang', currentDocLang);
 
-		// Set initial content as "saved"
-		lastSavedContent = editor.data.get();
+	// Refresh placeholder decoration if editor is empty
+	editor.view.dispatch(editor.state.tr);
 
-		// Track content changes for unsaved changes
-		editor.model.document.on('change:data', () => {
-			const currentContent = editor.data.get();
-			if (currentContent !== lastSavedContent) {
-				markDirty();
-			} else {
-				markClean();
-			}
-		});
+	const isRtl = currentDocDir === 'rtl';
+	navbar?.setDocLanguage(currentDocLang);
+	toolbar?.setGrammalecteVisible(!isRtl);
+	editor.commands.setGrammalecteEnabled(!isRtl);
+	paginationManager.refresh();
+}
 
-		// Setup all UI handlers
-		setupFileButtons(editor, navbar);
-		setupIPCHandlers(editor, navbar);
-		setupKeyboardShortcuts(editor, navbar);
-		setupUnsavedChangesProtection();
-		setupLanguageToggle(editor);
+// Mount TipTap editor
+const editorMount = document.querySelector('#editor');
+let toolbar = null;
 
-		// Initialize live pagination (A4 page boundaries overlay)
-		paginationManager.init(editor);
+const editor = createTipTapEditor({
+	element: editorMount,
+	dir: currentDocDir,
+	lang: currentDocLang,
+	getPlaceholder: () => getEditorPlaceholder(currentDocLang),
+	grammalecteExtension: GrammalecteExtension.configure({
+		enabled: currentDocDir === 'ltr',
+		debounceMs: 800
+	}),
+	onUpdate: ({ editor: ed }) => {
+		if (hasContentChanged(ed)) {
+			markDirty();
+			scheduleAutosave(ed);
+		} else {
+			markClean(ed);
+		}
+	}
+});
 
-		// Initialize AI Features
-		initializeAIFeatures(editor);
+window.currentEditor = editor;
 
-		// Setup AI sidebar resize
-		setupAISidebarResize();
-	})
-	.catch(error => {
-		console.error('CKEditor 5 initialization error:', error);
-	});
+// Initialize DaisyUI toolbar
+toolbar = initToolbar(editor, {
+	onFullscreenChange: () => paginationManager.refresh()
+});
+toolbar?.setGrammalecteVisible(currentDocDir === 'ltr');
+
+// Initial clean state
+markClean(editor);
+
+// Setup UI & IPC handlers
+setupFileButtons(editor, navbar);
+setupIPCHandlers(editor, navbar, toolbar);
+setupKeyboardShortcuts(editor, navbar);
+setupUnsavedChangesProtection();
+setupDirectionToggle(editor, toolbar);
+
+// Initialize live pagination (binds to editor.view.dom)
+paginationManager.init(editor);
+
+// Initialize AI sidebar
+initializeAIFeatures(editor);
+setupAISidebarResize();
 
 /**
- * Setup IPC handlers for file operations (consolidated from index.html)
+ * Wire the live FR/AR document direction toggle (zero reload).
  */
-function setupIPCHandlers(editor, navbar) {
-	const api = window.electronAPI;
+function setupDirectionToggle(editor, toolbar) {
+	const toggle = document.getElementById('language-toggle');
+	if (!toggle) return;
 
-	// File opened from main process
+	toggle.addEventListener('click', () => {
+		const nextLang = getOtherDocLanguage(currentDocLang);
+		applyDocDirection(editor, toolbar, nextLang, { persist: true });
+
+		// Switching RTL changes the saved wrapper (`<div dir="rtl">`), so re-check dirty state
+		if (hasContentChanged(editor)) {
+			markDirty();
+			scheduleAutosave(editor);
+		} else {
+			markClean(editor);
+		}
+	});
+}
+
+function createNewDocument(editor, navbar) {
+	resetEditorContent(editor, '');
+	editor.commands.setGrammalecteEnabled(currentDocDir === 'ltr');
+	window.currentFilePath = null;
+	document.title = t('appTitleNew');
+	navbar?.setFilePath(t('newDocument'));
+	markClean(editor);
+}
+
+/**
+ * Setup IPC handlers for Electron file operations
+ */
+function setupIPCHandlers(editor, navbar, toolbar) {
+	const api = window.electronAPI;
+	if (!api) return;
+
 	api.onFileOpened((data) => {
 		if (data.success) {
-			editor.data.set(data.content);
+			const parsed = parseIncomingHtml(data.content);
+			resetEditorContent(editor, parsed.html);
+
+			// Auto-match editor canvas direction to the opened document (UI stays French)
+			applyDocDirection(editor, toolbar, parsed.isRtl ? 'ar' : 'fr', { persist: false });
+
 			window.currentFilePath = data.filePath;
 			const fileName = data.filePath.split('/').pop().split('\\').pop();
 			document.title = `WYSIWYG HTML Editor : ${fileName}`;
-			if (navbar) navbar.setFilePath(fileName);
-			markClean();
+			navbar?.setFilePath(fileName);
+			markClean(editor);
+			paginationManager.refresh();
 		} else {
 			alert(t('errorOpen') + data.error);
 		}
 	});
 
-	// File saved confirmation from main process
 	api.onFileSaved((data) => {
 		if (data.success) {
 			window.currentFilePath = data.filePath;
 			const fileName = data.filePath.split('/').pop().split('\\').pop();
 			document.title = `WYSIWYG HTML Editor : ${fileName}`;
-			if (navbar) navbar.setFilePath(fileName);
-			markClean();
+			navbar?.setFilePath(fileName);
+			markClean(editor);
 		} else {
 			alert(t('errorSave') + data.error);
 		}
 	});
 
-	// Global shortcut: new file
 	api.onShortcutNewFile(() => {
-		if (checkUnsaved()) {
-			if (!confirm(t('unsavedPrompt'))) {
-				return;
-			}
+		if (checkUnsaved() && !confirm(t('unsavedPrompt'))) {
+			return;
 		}
-		editor.data.set('');
-		window.currentFilePath = null;
-		document.title = t('appTitleNew');
-		if (navbar) navbar.setFilePath(t('newDocument'));
-		markClean();
+		createNewDocument(editor, navbar);
 	});
 
-	// Main process asks if there are unsaved changes before closing
 	api.onCheckUnsaved(() => {
 		if (checkUnsaved()) {
 			const choice = confirm(t('unsavedQuitPrompt'));
 			if (choice) {
-				// User wants to save first
 				const content = getSaveContent(editor);
 				if (window.currentFilePath) {
 					api.saveFile(content);
 				} else {
 					api.saveFileAs(content);
 				}
-				// Close after save completes via the onFileSaved handler
-				// For now, close since the save is async
 				api.closeWindow();
 			} else {
-				// User chose "Don't Save" - close without saving
 				api.closeWindow();
 			}
 		} else {
@@ -686,61 +313,45 @@ function setupIPCHandlers(editor, navbar) {
 	});
 }
 
-/**
- * Protect against losing unsaved changes
- */
 function setupUnsavedChangesProtection() {
 	window.addEventListener('beforeunload', (e) => {
-		if (checkUnsaved() && !isSwitchingLanguage) {
+		if (checkUnsaved()) {
 			e.preventDefault();
 			e.returnValue = '';
 		}
 	});
 }
 
-/**
- * Setup click handlers for file operation buttons
- */
 function setupFileButtons(editor, navbar) {
 	const api = window.electronAPI;
 
-	// New file button
-	document.getElementById('new-file').addEventListener('click', () => {
-		if (checkUnsaved()) {
-			if (!confirm(t('unsavedPrompt'))) {
-				return;
-			}
+	document.getElementById('new-file')?.addEventListener('click', () => {
+		if (checkUnsaved() && !confirm(t('unsavedPrompt'))) {
+			return;
 		}
-		editor.data.set('');
-		window.currentFilePath = null;
-		document.title = t('appTitleNew');
-		if (navbar) navbar.setFilePath(t('newDocument'));
-		markClean();
+		createNewDocument(editor, navbar);
 	});
 
-	// Open file button
-	document.getElementById('open-file').addEventListener('click', () => {
-		if (checkUnsaved()) {
-			if (!confirm(t('unsavedPrompt'))) {
-				return;
-			}
+	document.getElementById('open-file')?.addEventListener('click', () => {
+		if (checkUnsaved() && !confirm(t('unsavedPrompt'))) {
+			return;
 		}
-		api.openFile();
+		api?.openFile();
 	});
 
-	// Save file button
-	document.getElementById('save-file').addEventListener('click', () => {
+	document.getElementById('save-file')?.addEventListener('click', () => {
+		cancelAutosave();
 		const content = getSaveContent(editor);
 		if (window.currentFilePath) {
-			api.saveFile(content);
+			api?.saveFile(content);
 		} else {
-			api.saveFileAs(content);
+			api?.saveFileAs(content);
 		}
 	});
 
-	// Save file as button
-	document.getElementById('save-file-as').addEventListener('click', () => {
-		api.saveFileAs(getSaveContent(editor));
+	document.getElementById('save-file-as')?.addEventListener('click', () => {
+		cancelAutosave();
+		api?.saveFileAs(getSaveContent(editor));
 	});
 
 	// Zoom controls
@@ -767,37 +378,36 @@ function setupFileButtons(editor, navbar) {
 
 	updateZoom();
 
-	document.getElementById('zoom-in').addEventListener('click', () => {
+	document.getElementById('zoom-in')?.addEventListener('click', () => {
 		if (currentZoom < maxZoom) {
 			currentZoom = Math.min(currentZoom + zoomStep, maxZoom);
 			updateZoom();
 		}
 	});
 
-	document.getElementById('zoom-out').addEventListener('click', () => {
+	document.getElementById('zoom-out')?.addEventListener('click', () => {
 		if (currentZoom > minZoom) {
 			currentZoom = Math.max(currentZoom - zoomStep, minZoom);
 			updateZoom();
 		}
 	});
 
-	document.getElementById('zoom-reset').addEventListener('click', () => {
+	document.getElementById('zoom-reset')?.addEventListener('click', () => {
 		currentZoom = 100;
 		updateZoom();
 	});
 
 	// Export PDF button
-	document.getElementById('export-pdf').addEventListener('click', () => {
-		api.showPdfExport(getPdfPayload(editor));
+	document.getElementById('export-pdf')?.addEventListener('click', () => {
+		api?.showPdfExport(getPdfPayload(editor));
 	});
 
 	// Toggle pagination (A4 page boundaries) view
-	const paginationToggle = document.getElementById('toggle-pagination');
-	if (paginationToggle) {
-		paginationToggle.addEventListener('click', () => paginationManager.toggle());
-	}
+	document.getElementById('toggle-pagination')?.addEventListener('click', () => {
+		paginationManager.toggle();
+	});
 
-	// Page margin selector — sets the shared editor/export margin while editing
+	// Page margin selector
 	const marginSelect = document.getElementById('page-margin-select');
 	if (marginSelect) {
 		const currentMargin = getPageMargin();
@@ -813,68 +423,51 @@ function setupFileButtons(editor, navbar) {
 	}
 }
 
-/**
- * Initialize AI Features integration
- */
 async function initializeAIFeatures(editor) {
 	const aiFeatures = new AIFeatures(editor);
 	await aiFeatures.initialize();
 	window.aiFeatures = aiFeatures;
 }
 
-/**
- * Setup keyboard shortcuts
- */
 function setupKeyboardShortcuts(editor, navbar) {
 	const api = window.electronAPI;
 
 	document.addEventListener('keydown', (e) => {
 		const isCtrl = e.ctrlKey || e.metaKey;
-
 		if (!isCtrl) return;
 
 		switch (true) {
-			case e.key === 'n' && !e.shiftKey:
+			case e.key.toLowerCase() === 'n' && !e.shiftKey:
 				e.preventDefault();
-				if (checkUnsaved()) {
-					if (!confirm(t('unsavedPrompt'))) {
-						return;
-					}
-				}
-				editor.data.set('');
-				window.currentFilePath = null;
-				document.title = t('appTitleNew');
-				if (navbar) navbar.setFilePath(t('newDocument'));
-				markClean();
+				if (checkUnsaved() && !confirm(t('unsavedPrompt'))) return;
+				createNewDocument(editor, navbar);
 				break;
 
-			case e.key === 'o':
+			case e.key.toLowerCase() === 'o':
 				e.preventDefault();
-				if (checkUnsaved()) {
-					if (!confirm(t('unsavedPrompt'))) {
-						return;
-					}
-				}
-				api.openFile();
+				if (checkUnsaved() && !confirm(t('unsavedPrompt'))) return;
+				api?.openFile();
 				break;
 
-			case e.key === 's' && e.shiftKey:
+			case e.key.toLowerCase() === 's' && e.shiftKey:
 				e.preventDefault();
-				api.saveFileAs(getSaveContent(editor));
+				cancelAutosave();
+				api?.saveFileAs(getSaveContent(editor));
 				break;
 
-			case e.key === 's' && !e.shiftKey:
+			case e.key.toLowerCase() === 's' && !e.shiftKey:
 				e.preventDefault();
+				cancelAutosave();
 				if (window.currentFilePath) {
-					api.saveFile(getSaveContent(editor));
+					api?.saveFile(getSaveContent(editor));
 				} else {
-					api.saveFileAs(getSaveContent(editor));
+					api?.saveFileAs(getSaveContent(editor));
 				}
 				break;
 
-			case e.key === 'p':
+			case e.key.toLowerCase() === 'p':
 				e.preventDefault();
-				api.showPdfExport(getPdfPayload(editor));
+				api?.showPdfExport(getPdfPayload(editor));
 				break;
 
 			case e.key === '=' || e.key === '+':
@@ -919,7 +512,7 @@ function setupAISidebarResize() {
 		if (!isResizing) return;
 		const diff = e.clientX - startX;
 		const newWidth = Math.min(1000, Math.max(200, startWidth + diff));
-		sidebar.style.width = newWidth + 'px';
+		sidebar.style.width = `${newWidth}px`;
 	});
 
 	document.addEventListener('mouseup', () => {

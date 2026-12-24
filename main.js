@@ -6,11 +6,13 @@ const { grammalecteWrapper } = require('./grammalecte-wrapper');
 
 let mainWindow;
 let currentFilePath = null;
+const APP_ICON = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1000,
     height: 800,
+    icon: APP_ICON,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -180,6 +182,7 @@ ipcMain.on('show-pdf-export', (event, data) => {
   pdfWindow = new BrowserWindow({
     width: 800,
     height: 1000,
+    icon: APP_ICON,
     title: 'Exporter en PDF',
     webPreferences: {
       nodeIntegration: false,

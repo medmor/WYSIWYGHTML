@@ -55,6 +55,8 @@
       "store.js",
       "grammalecte-wrapper.js",
       "grammalecte-wrapper/**/*",
+      "build/icon.png",
+      "build/icon.ico",
       "index.html",
       "print.html",
       "src/**/*",
@@ -63,6 +65,7 @@
       "dist/assets/**/*"
     ],
     "linux": {
+      "icon": "build/icon.png",
       "target": [
         "AppImage",
         "deb"
@@ -70,6 +73,7 @@
       "category": "TextEditor"
     },
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis",
         "portable"

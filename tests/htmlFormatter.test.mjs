@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseIncomingHtml, cleanHtml, formatSaveHtml } from '../src/htmlFormatter.js';
-import { isValidImageUrl } from '../src/editor/resizableImage.js';
+import { isValidImageUrl, computeImageStyle, parseImageWidth, parseImageAlign } from '../src/editor/resizableImage.js';
 import { mapTextRangeToPm } from '../src/grammalectePlugin.js';
 import { computePageBreaks } from '../src/editor/paginationExtension.js';
 
@@ -76,6 +76,41 @@ test('URL-only image validator allows http/https and rejects base64/local paths'
 	assert.equal(isValidImageUrl('C:\\Users\\test\\image.png'), false);
 	assert.equal(isValidImageUrl('/local/image.png'), false);
 	assert.equal(isValidImageUrl(''), false);
+});
+
+test('Image style serializer produces clean inline CSS for width & alignment', () => {
+	assert.equal(computeImageStyle({ width: null, align: null }), null);
+	assert.equal(computeImageStyle({ width: '50%', align: null }), 'width: 50%;');
+	assert.equal(
+		computeImageStyle({ width: '50%', align: 'center' }),
+		'width: 50%; display: block; margin-left: auto; margin-right: auto;'
+	);
+	assert.equal(
+		computeImageStyle({ width: '75%', align: 'left' }),
+		'width: 75%; display: block; margin-left: 0; margin-right: auto;'
+	);
+	assert.equal(
+		computeImageStyle({ width: null, align: 'right' }),
+		'display: block; margin-left: auto; margin-right: 0;'
+	);
+});
+
+test('Image parser preserves legacy CKEditor <figure style="width: 50%"> over natural pixel width', () => {
+	assert.equal(
+		parseImageWidth({ styleWidth: '', figureStyleWidth: '50%', attrWidth: '800' }),
+		'50%'
+	);
+	assert.equal(
+		parseImageWidth({ styleWidth: '60%', figureStyleWidth: '50%', attrWidth: '800' }),
+		'60%'
+	);
+	assert.equal(
+		parseImageWidth({ styleWidth: '', figureStyleWidth: '', attrWidth: '420' }),
+		'420px'
+	);
+	assert.equal(parseImageAlign({ marginLeft: 'auto', marginRight: 'auto' }), 'center');
+	assert.equal(parseImageAlign({ marginLeft: '0', marginRight: 'auto' }), 'left');
+	assert.equal(parseImageAlign({ marginLeft: 'auto', marginRight: '0px' }), 'right');
 });
 
 test('Grammalecte text offset mapper maps across inline marks cleanly', () => {

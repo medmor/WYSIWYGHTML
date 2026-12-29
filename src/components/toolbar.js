@@ -220,25 +220,40 @@ function createToolbarMarkup() {
 }
 
 function createContextBarMarkup() {
+	return '';
+}
+
+function createFloatingImageMarkup() {
 	return `
-	<!-- Contextual Image Bar -->
-	<div id="context-bar-image" class="context-bar hidden bg-base-100 border-b border-base-300 px-3 py-1 flex flex-wrap items-center gap-1.5 text-xs">
-		<span class="font-semibold opacity-70 mr-1">Image :</span>
+	<!-- Floating Image Toolbar (anchored right above the selected image) -->
+	<div id="image-floating-toolbar" class="image-floating-toolbar hidden bg-base-100 border border-base-300 shadow-lg rounded-lg px-2 py-1 flex flex-wrap items-center gap-1.5 text-xs">
 		<div class="join">
-			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="25%">25%</button>
-			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="50%">50%</button>
-			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="75%">75%</button>
-			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="100%">100%</button>
-			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="">Auto</button>
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="25%" title="Largeur 25%">25%</button>
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="50%" title="Largeur 50%">50%</button>
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="75%" title="Largeur 75%">75%</button>
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="100%" title="Largeur 100%">100%</button>
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-width="" title="Taille originale">Auto</button>
+		</div>
+		<span class="toolbar-divider"></span>
+		<div class="join">
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-align="left" title="Aligner l'image à gauche">
+				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 6h16M4 12h10M4 18h14"/></svg>
+			</button>
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-align="center" title="Centrer l'image">
+				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 6h16M7 12h10M5 18h14"/></svg>
+			</button>
+			<button type="button" class="btn btn-ghost btn-xs join-item" data-image-align="right" title="Aligner l'image à droite">
+				<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 6h16M10 12h10M6 18h14"/></svg>
+			</button>
 		</div>
 		<span class="toolbar-divider"></span>
 		<label class="flex items-center gap-1">
 			<span class="opacity-70">Alt :</span>
-			<input type="text" id="context-image-alt" class="input input-bordered input-xs w-48" placeholder="Texte alternatif..." />
+			<input type="text" id="context-image-alt" class="input input-bordered input-xs w-40" placeholder="Texte alternatif..." />
 		</label>
-		<button type="button" id="context-image-alt-apply" class="btn btn-primary btn-xs">Appliquer</button>
+		<button type="button" id="context-image-alt-apply" class="btn btn-primary btn-xs">OK</button>
 		<span class="toolbar-divider"></span>
-		<button type="button" id="context-image-delete" class="btn btn-ghost btn-xs text-error">Supprimer</button>
+		<button type="button" id="context-image-delete" class="btn btn-ghost btn-xs text-error" title="Supprimer l'image">Supprimer</button>
 	</div>`;
 }
 
@@ -373,11 +388,11 @@ export function initToolbar(editor, options = {}) {
 		contextHost.innerHTML = createContextBarMarkup();
 	}
 
-	// Inject modals and floating table controls once into body
+	// Inject modals and floating table/image controls once into body
 	if (!document.getElementById('modal-link')) {
 		const modalRoot = document.createElement('div');
 		modalRoot.id = 'editor-modals';
-		modalRoot.innerHTML = createModalsMarkup() + createFloatingTableMarkup();
+		modalRoot.innerHTML = createModalsMarkup() + createFloatingTableMarkup() + createFloatingImageMarkup();
 		document.body.appendChild(modalRoot);
 	}
 
@@ -700,9 +715,13 @@ export function initToolbar(editor, options = {}) {
 	});
 	editorScrollWrapper?.addEventListener('scroll', () => {
 		positionFloatingTableBar();
+		positionFloatingImageBar();
 		hideTableContextMenu();
 	}, { passive: true });
-	window.addEventListener('resize', positionFloatingTableBar);
+	window.addEventListener('resize', () => {
+		positionFloatingTableBar();
+		positionFloatingImageBar();
+	});
 
 	function syncTableActionAvailability() {
 		const canMerge = editor.can().mergeCells();
@@ -715,23 +734,92 @@ export function initToolbar(editor, options = {}) {
 		});
 	}
 
-	// ---- Contextual Image Bar ----
-	const imageBar = document.getElementById('context-bar-image');
+	// ---- Floating Image Toolbar ----
+	const imageBar = document.getElementById('image-floating-toolbar');
 	const contextImageAlt = document.getElementById('context-image-alt');
 	const contextImageAltApply = document.getElementById('context-image-alt-apply');
 	const contextImageDelete = document.getElementById('context-image-delete');
+	let activeImagePos = null;
+
+	function getActiveImageElement() {
+		try {
+			const pos = editor.isActive('image') ? editor.state.selection.from : activeImagePos;
+			if (typeof pos !== 'number') return null;
+			const dom = editor.view.nodeDOM(pos);
+			if (dom instanceof HTMLElement) {
+				return dom.querySelector('.tiptap-image-view') || dom;
+			}
+			return null;
+		} catch {
+			return null;
+		}
+	}
+
+	function positionFloatingImageBar() {
+		if (!imageBar || imageBar.classList.contains('hidden')) return;
+		const imgEl = getActiveImageElement();
+		if (!imgEl) {
+			imageBar.classList.add('hidden');
+			return;
+		}
+		const imgRect = imgEl.getBoundingClientRect();
+		const wrapperRect = editorScrollWrapper?.getBoundingClientRect() || { top: 80, left: 8, right: window.innerWidth - 8 };
+		const barRect = imageBar.getBoundingClientRect();
+
+		const minTop = wrapperRect.top + 6;
+		const idealTop = imgRect.top - barRect.height - 8;
+		const top = Math.max(minTop, Math.min(idealTop, window.innerHeight - barRect.height - 8));
+		const centeredLeft = imgRect.left + (imgRect.width - barRect.width) / 2;
+		const left = Math.max(8, Math.min(centeredLeft, window.innerWidth - barRect.width - 8));
+
+		imageBar.style.top = `${Math.round(top)}px`;
+		imageBar.style.left = `${Math.round(left)}px`;
+	}
+
+	// Prevent buttons from stealing focus from the selected image node, while letting Alt input receive focus
+	imageBar?.addEventListener('mousedown', (e) => {
+		if (e.target !== contextImageAlt) {
+			e.preventDefault();
+		}
+	});
 
 	imageBar?.addEventListener('click', (e) => {
 		const widthBtn = e.target.closest('[data-image-width]');
-		if (!widthBtn) return;
-		const width = widthBtn.dataset.imageWidth || null;
-		editor.chain().focus().updateAttributes('image', { width }).run();
+		if (widthBtn) {
+			const width = widthBtn.dataset.imageWidth || null;
+			editor.chain().focus().updateAttributes('image', { width }).run();
+			requestAnimationFrame(positionFloatingImageBar);
+			return;
+		}
+
+		const alignBtn = e.target.closest('[data-image-align]');
+		if (alignBtn) {
+			const requested = alignBtn.dataset.imageAlign;
+			const current = editor.getAttributes('image')?.align || null;
+			const nextAlign = current === requested ? null : requested;
+			editor.chain().focus().updateAttributes('image', { align: nextAlign }).run();
+			requestAnimationFrame(positionFloatingImageBar);
+		}
 	});
 
 	function applyImageAlt() {
-		if (!editor.isActive('image')) return;
-		const alt = contextImageAlt.value.trim();
-		editor.chain().focus().updateAttributes('image', { alt: alt || null }).run();
+		const alt = contextImageAlt.value.trim() || null;
+		if (editor.isActive('image')) {
+			editor.chain().focus().updateAttributes('image', { alt }).run();
+			return;
+		}
+		if (typeof activeImagePos === 'number') {
+			const targetNode = editor.state.doc.nodeAt(activeImagePos);
+			if (targetNode && targetNode.type.name === 'image') {
+				editor.view.dispatch(
+					editor.state.tr.setNodeMarkup(activeImagePos, undefined, {
+						...targetNode.attrs,
+						alt
+					})
+				);
+				editor.commands.focus();
+			}
+		}
 	}
 
 	contextImageAltApply?.addEventListener('click', applyImageAlt);
@@ -739,9 +827,13 @@ export function initToolbar(editor, options = {}) {
 		if (e.key === 'Enter') {
 			e.preventDefault();
 			applyImageAlt();
+		} else if (e.key === 'Escape') {
+			e.preventDefault();
+			editor.commands.focus();
 		}
 	});
 	contextImageDelete?.addEventListener('click', () => {
+		activeImagePos = null;
 		editor.chain().focus().deleteSelection().run();
 	});
 
@@ -816,19 +908,29 @@ export function initToolbar(editor, options = {}) {
 			}
 		}
 
-		// Contextual Image bar
+		// Floating Image bar
 		const onImage = editor.isActive('image');
+		const editingAlt = contextImageAlt && document.activeElement === contextImageAlt;
 		if (imageBar) {
-			imageBar.classList.toggle('hidden', !onImage);
+			const showImageBar = onImage || (editingAlt && activeImagePos !== null);
+			imageBar.classList.toggle('hidden', !showImageBar);
 			if (onImage) {
+				activeImagePos = editor.state.selection.from;
 				const attrs = editor.getAttributes('image') || {};
-				if (contextImageAlt && document.activeElement !== contextImageAlt) {
+				if (contextImageAlt && !editingAlt) {
 					contextImageAlt.value = attrs.alt || '';
 				}
 				const currentWidth = attrs.width || '';
 				imageBar.querySelectorAll('[data-image-width]').forEach(btn => {
 					btn.classList.toggle('btn-active', btn.dataset.imageWidth === currentWidth);
 				});
+				const currentAlign = attrs.align || '';
+				imageBar.querySelectorAll('[data-image-align]').forEach(btn => {
+					btn.classList.toggle('btn-active', btn.dataset.imageAlign === currentAlign);
+				});
+				requestAnimationFrame(positionFloatingImageBar);
+			} else if (!editingAlt) {
+				activeImagePos = null;
 			}
 		}
 	}

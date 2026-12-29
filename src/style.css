@@ -479,12 +479,29 @@ body {
 }
 
 /* Resizable Image NodeView (wrapper is view-only, never serialized) */
+.tiptap-image-block {
+	display: flex;
+	justify-content: center;
+	margin: 0.65em 0;
+}
+
+.tiptap-image-block[data-align="left"] {
+	justify-content: flex-start;
+}
+
+.tiptap-image-block[data-align="center"] {
+	justify-content: center;
+}
+
+.tiptap-image-block[data-align="right"] {
+	justify-content: flex-end;
+}
+
 .tiptap-image-view {
 	display: inline-block;
 	position: relative;
 	max-width: 100%;
 	line-height: 0;
-	margin: 0.5em 0;
 }
 
 .tiptap-image-view img {
@@ -494,7 +511,8 @@ body {
 	border-radius: 4px;
 }
 
-.tiptap-image-view.ProseMirror-selectednode {
+.tiptap-image-view.ProseMirror-selectednode,
+.tiptap-image-view.is-resizing {
 	outline: 2px solid #2563eb;
 	outline-offset: 2px;
 	border-radius: 4px;
@@ -503,27 +521,65 @@ body {
 .tiptap-image-resize-handle {
 	display: none;
 	position: absolute;
-	right: -5px;
-	bottom: -5px;
-	width: 12px;
-	height: 12px;
+	width: 11px;
+	height: 11px;
 	background: #2563eb;
 	border: 2px solid #ffffff;
 	border-radius: 2px;
-	cursor: nwse-resize;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 	z-index: 5;
 }
 
-.tiptap-content[dir="rtl"] .tiptap-image-resize-handle {
-	right: auto;
+.tiptap-image-resize-handle.handle-nw {
+	top: -5px;
+	left: -5px;
+	cursor: nwse-resize;
+}
+
+.tiptap-image-resize-handle.handle-ne {
+	top: -5px;
+	right: -5px;
+	cursor: nesw-resize;
+}
+
+.tiptap-image-resize-handle.handle-sw {
+	bottom: -5px;
 	left: -5px;
 	cursor: nesw-resize;
+}
+
+.tiptap-image-resize-handle.handle-se {
+	bottom: -5px;
+	right: -5px;
+	cursor: nwse-resize;
 }
 
 .tiptap-image-view.ProseMirror-selectednode .tiptap-image-resize-handle,
 .tiptap-image-view:hover .tiptap-image-resize-handle,
 .tiptap-image-view.is-resizing .tiptap-image-resize-handle {
 	display: block;
+}
+
+.tiptap-image-size-badge {
+	display: none;
+	position: absolute;
+	left: 50%;
+	bottom: 8px;
+	transform: translateX(-50%);
+	padding: 2px 8px;
+	border-radius: 9999px;
+	background: rgba(15, 23, 42, 0.85);
+	color: #ffffff;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.4;
+	pointer-events: none;
+	white-space: nowrap;
+	z-index: 6;
+}
+
+.tiptap-image-view.is-resizing .tiptap-image-size-badge {
+	display: inline-block;
 }
 
 /* ---- Pagination view (Word / Google Docs-style visual A4 page cards) ---- */
@@ -623,14 +679,16 @@ body {
 	color: hsl(0, 0%, 85%);
 }
 
-/* Floating Table Toolbar & Right-Click Context Menu */
-.table-floating-toolbar {
+/* Floating Table & Image Toolbars + Right-Click Context Menu */
+.table-floating-toolbar,
+.image-floating-toolbar {
 	position: fixed;
 	z-index: 45;
 	max-width: calc(100vw - 16px);
 }
 
 .table-floating-toolbar.hidden,
+.image-floating-toolbar.hidden,
 .table-context-menu.hidden,
 .context-bar.hidden {
 	display: none;

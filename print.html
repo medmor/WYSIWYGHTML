@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Exporter en PDF</title>
+  <title>Export PDF</title>
+  <style id="page-margin-style">
+    @page {
+      size: A4;
+      margin: 15mm;
+    }
+  </style>
   <style id="base-styles">
     * {
       margin: 0;
@@ -11,76 +17,29 @@
       box-sizing: border-box;
     }
 
+    html,
     body {
-      background: #f0f0f0;
-      padding: 20px;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    }
-
-    #toolbar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      background: #333;
-      padding: 10px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      z-index: 1000;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-      gap: 16px;
-    }
-
-    #toolbar h1 {
-      color: white;
-      font-size: 16px;
-      font-weight: 500;
-    }
-
-    #toolbar .toolbar-controls {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    #toolbar button {
-      background: #4a90d9;
-      color: white;
-      border: none;
-      padding: 8px 16px;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 14px;
-    }
-
-    #toolbar button:hover {
-      background: #357abd;
-    }
-
-    #content-container {
-      margin-top: 60px;
-      max-width: 100%;
+      background: white;
+      margin: 0;
+      padding: 0;
+      font-family: 'Lato', 'Cairo', 'Amiri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 11.5pt;
+      line-height: 1.6;
+      color: #222;
     }
 
     #print-content {
-      background: white;
-      width: 210mm;
-      min-height: 297mm;
-      margin: 10mm auto;
-      padding: 15mm;
-      box-shadow: 0 2mm 4mm rgba(0, 0, 0, 0.2);
-      box-sizing: border-box;
-      font-family: 'Lato', 'Cairo', 'Amiri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 12pt;
-      line-height: 1.6;
-      color: #222;
+      width: 100%;
+      margin: 0;
+      padding: 0;
     }
 
     #print-content h1 {
       font-size: 1.85em;
       font-weight: 700;
       margin: 1em 0 0.5em;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     #print-content h2 {
@@ -90,6 +49,8 @@
       margin: 1em 0 0.4em;
       border-bottom: 2px solid #dc2626;
       padding-bottom: 0.2em;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     #print-content h3 {
@@ -97,6 +58,8 @@
       font-size: 1.25em;
       font-weight: 600;
       margin: 0.8em 0 0.3em;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     #print-content h4 {
@@ -104,12 +67,16 @@
       font-size: 1.1em;
       font-weight: 600;
       margin: 0.6em 0 0.2em;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     #print-content h5 {
       font-size: 1.02em;
       font-weight: 600;
       margin: 0.5em 0 0.2em;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     #print-content h6 {
@@ -118,18 +85,29 @@
       margin: 0.5em 0 0.2em;
       color: #555;
       text-transform: uppercase;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     #print-content table {
       width: 100%;
       border-collapse: collapse;
-      margin: 1em 0;
+      margin: 0.9em 0;
+    }
+
+    #print-content thead {
+      display: table-header-group;
+    }
+
+    #print-content tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
 
     #print-content table th,
     #print-content table td {
       border: 1px solid #d1d5db;
-      padding: 8px 12px;
+      padding: 6px 10px;
       vertical-align: top;
     }
 
@@ -141,22 +119,26 @@
 
     #print-content img {
       display: block;
-      margin: 1em auto;
+      margin: 0.9em auto;
       border: 1px solid #d1d5db;
-      border-radius: 8px;
-      padding: 8px;
+      border-radius: 6px;
+      padding: 6px;
       max-width: 100%;
       height: auto;
       box-sizing: border-box;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
 
     #print-content p {
-      margin: 0.5em 0;
+      margin: 0.45em 0;
+      orphans: 3;
+      widows: 3;
     }
 
     #print-content ul,
     #print-content ol {
-      margin: 0.5em 0;
+      margin: 0.45em 0;
       padding-left: 1.5em;
     }
 
@@ -195,11 +177,13 @@
 
     #print-content blockquote {
       border-left: 4px solid #d1d5db;
-      margin: 1em 0;
+      margin: 0.9em 0;
       padding: 0.5em 1em;
       color: #555;
       background: #f9fafb;
       border-radius: 0 8px 8px 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
 
     #print-content a {
@@ -219,7 +203,9 @@
       padding: 12px;
       border-radius: 8px;
       overflow-x: auto;
-      margin: 1em 0;
+      margin: 0.9em 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
 
     #print-content pre code {
@@ -243,96 +229,66 @@
       border-right: 4px solid #d1d5db;
       border-radius: 8px 0 0 8px;
     }
-
-    /* Print styles */
-    @media print {
-      body {
-        background: white;
-        padding: 0;
-      }
-
-      #toolbar {
-        display: none !important;
-      }
-
-      #content-container {
-        margin-top: 0;
-      }
-
-      #print-content {
-        box-shadow: none;
-        margin: 0;
-        width: 100%;
-        padding: 0;
-      }
-
-      @page {
-        size: A4;
-        margin: 0;
-      }
-    }
   </style>
 </head>
 <body>
-  <div id="toolbar">
-    <h1 id="toolbar-title">Exporter en PDF</h1>
-    <div class="toolbar-controls">
-      <button id="save-pdf-btn">Enregistrer en PDF</button>
-    </div>
-  </div>
-
-  <div id="content-container">
-    <div id="print-content">
-      <p>Chargement...</p>
-    </div>
-  </div>
+  <div id="print-content"></div>
 
   <script>
-    let currentMargins = { top: 15, right: 15, bottom: 15, left: 15 };
+    function waitForImages(container, timeoutMs = 4000) {
+      const imgs = Array.from(container.querySelectorAll('img'));
+      if (imgs.length === 0) return Promise.resolve();
 
-    function applyMargins(marginMm) {
-      currentMargins = { top: marginMm, right: marginMm, bottom: marginMm, left: marginMm };
-      const contentDiv = document.getElementById('print-content');
-      if (contentDiv) {
-        contentDiv.style.padding = `${marginMm}mm`;
-      }
+      return Promise.all(imgs.map((img) => {
+        if (img.complete) return Promise.resolve();
+        return new Promise((resolve) => {
+          const timer = setTimeout(resolve, timeoutMs);
+          img.addEventListener('load', () => { clearTimeout(timer); resolve(); }, { once: true });
+          img.addEventListener('error', () => { clearTimeout(timer); resolve(); }, { once: true });
+        });
+      }));
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      const savePdfBtn = document.getElementById('save-pdf-btn');
-      if (savePdfBtn) {
-        savePdfBtn.addEventListener('click', async () => {
-          try {
-            const result = await window.electronAPI.saveToPdf(currentMargins);
-            if (result.success) {
-              alert('PDF enregistré : ' + result.filePath);
-            } else if (result.error !== 'Cancelled') {
-              alert('Erreur : ' + result.error);
-            }
-          } catch (err) {
-            console.error('[Print Preview] Save error:', err);
-            alert('Erreur : ' + err.message);
-          }
-        });
-      }
-    });
-
-    window.electronAPI.onPrintContent((data) => {
+    window.electronAPI.onPrintContent(async (data) => {
       const contentDiv = document.getElementById('print-content');
-      contentDiv.innerHTML = data.content || '<p>Aucun contenu</p>';
+      contentDiv.innerHTML = data.content || '<p></p>';
       contentDiv.setAttribute('dir', data.dir === 'rtl' ? 'rtl' : 'ltr');
       contentDiv.setAttribute('lang', data.lang || 'fr');
 
-      if (data.styles) {
-        const newStyleEl = document.createElement('style');
-        newStyleEl.id = 'dynamic-styles';
-        newStyleEl.textContent = data.styles;
-        document.head.appendChild(newStyleEl);
+      // Apply exact A4 page margins (top, right, bottom, left) via @page so every printed page respects them
+      const m = data.margins || { top: 15, right: 15, bottom: 15, left: 15 };
+      const top = Number(m.top) || 15;
+      const right = Number(m.right) || top;
+      const bottom = Number(m.bottom) || top;
+      const left = Number(m.left) || right;
+
+      const marginStyle = document.getElementById('page-margin-style');
+      if (marginStyle) {
+        marginStyle.textContent = `@page { size: A4; margin: ${top}mm ${right}mm ${bottom}mm ${left}mm; }`;
       }
 
-      if (data.margins) {
-        applyMargins(data.margins.top);
+      if (data.styles) {
+        const dynamicStyle = document.createElement('style');
+        dynamicStyle.id = 'dynamic-styles';
+        dynamicStyle.textContent = data.styles;
+        document.head.appendChild(dynamicStyle);
       }
+
+      try {
+        await Promise.all([
+          document.fonts ? document.fonts.ready : Promise.resolve(),
+          waitForImages(contentDiv)
+        ]);
+      } catch {
+        // Proceed even if font/image wait fails
+      }
+
+      // Yield two animation frames so layout settles before printToPDF
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.electronAPI.notifyPrintReady();
+        });
+      });
     });
   </script>
 </body>

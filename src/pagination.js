@@ -1,17 +1,12 @@
 /**
- * Live page-boundary overlay for the TipTap editor.
+ * Pagination Manager
  *
- * Binds to `editor.view.dom` (the ProseMirror root) and draws A4 page
- * boundaries and page numbers on top of the paper canvas as a visual guide
- * while typing. The overlay lives inside `.editor-container__editor`, so it
- * inherits the zoom transform and stays aligned with the page.
+ * Coordinates the ProseMirror `PaginationExtension` (Word/Google Docs-style
+ * view-only A4 page-break cards) with the navbar toggle button, persisted
+ * preference, fullscreen/zoom/margin refreshes, and lightweight dashed
+ * interior page-break guides for giant blocks taller than 1 A4 page
+ * (such as multi-page SVT20 merged-cell tables).
  */
-
-import { PAGE } from './pageConfig.js';
-
-const MM_TO_PX = 96 / 25.4;
-export const PAGE_WIDTH_PX = PAGE.widthMm * MM_TO_PX;
-export const PAGE_HEIGHT_PX = PAGE.heightMm * MM_TO_PX;
 
 const STORAGE_KEY = 'paginationView';
 
@@ -19,13 +14,12 @@ class PaginationManager {
 	constructor() {
 		this.editor = null;
 		this.editable = null;
-		this.container = null; // .editor-container__editor
-		this.root = null; // .editor-container (mode class target)
+		this.container = null;
+		this.root = null;
 		this.overlay = null;
-		this.observer = null;
-		this.updateTimer = null;
 		this.enabled = localStorage.getItem(STORAGE_KEY) === 'on';
-		this.onResize = this.onResize.bind(this);
+		this.pageCount = 1;
+		this.onWindowResize = this.onWindowResize.bind(this);
 	}
 
 	/**
@@ -39,11 +33,7 @@ class PaginationManager {
 
 		if (!this.editable || !this.container || !this.root) return;
 
-		if (typeof ResizeObserver !== 'undefined') {
-			this.observer = new ResizeObserver(this.onResize);
-			this.observer.observe(this.editable);
-		}
-		window.addEventListener('resize', this.onResize);
+		window.addEventListener('resize', this.onWindowResize);
 
 		if (this.enabled) {
 			this.enable({ silent: true });
@@ -51,29 +41,18 @@ class PaginationManager {
 		this.syncButton();
 	}
 
-	onResize() {
+	onWindowResize() {
 		if (!this.enabled) return;
-		this.scheduleUpdate();
-	}
-
-	scheduleUpdate() {
-		clearTimeout(this.updateTimer);
-		this.updateTimer = setTimeout(() => this.update(), 120);
+		this.refresh();
 	}
 
 	enable(options = {}) {
-		if (!this.editable) return;
+		if (!this.editor || !this.root || !this.container) return;
 		this.enabled = true;
 		localStorage.setItem(STORAGE_KEY, 'on');
 		this.root.classList.add('editor-container_paginated');
 		this.container.classList.add('pagination-active');
-		if (!this.overlay) {
-			this.overlay = document.createElement('div');
-			this.overlay.className = 'pagination-overlay';
-			this.overlay.setAttribute('aria-hidden', 'true');
-			this.container.appendChild(this.overlay);
-		}
-		this.update();
+		this.editor.commands.setPaginationEnabled?.(true);
 		if (!options.silent) this.syncButton();
 	}
 
@@ -82,10 +61,8 @@ class PaginationManager {
 		localStorage.setItem(STORAGE_KEY, 'off');
 		if (this.root) this.root.classList.remove('editor-container_paginated');
 		if (this.container) this.container.classList.remove('pagination-active');
-		if (this.overlay && this.overlay.parentNode) {
-			this.overlay.parentNode.removeChild(this.overlay);
-		}
-		this.overlay = null;
+		this.editor?.commands.setPaginationEnabled?.(false);
+		this.clearOverlay();
 		if (!options.silent) this.syncButton();
 	}
 
@@ -97,12 +74,13 @@ class PaginationManager {
 		}
 	}
 
-	/** Re-apply the mode class (e.g. after fullscreen or zoom changes) and redraw. */
+	/** Re-sync pagination after margin, zoom, fullscreen, or file-open changes. */
 	refresh() {
-		if (!this.enabled || !this.root) return;
-		this.root.classList.add('editor-container_paginated');
-		this.container.classList.add('pagination-active');
-		this.scheduleUpdate();
+		if (!this.enabled || !this.editor) return;
+		this.root?.classList.add('editor-container_paginated');
+		this.container?.classList.add('pagination-active');
+		this.editor.commands.setPaginationEnabled?.(true);
+		this.editor.commands.refreshPagination?.();
 	}
 
 	syncButton() {
@@ -110,45 +88,62 @@ class PaginationManager {
 		if (btn) btn.classList.toggle('btn-active', this.enabled);
 	}
 
-	update() {
-		if (!this.enabled || !this.overlay || !this.editable) return;
-		if (!this.editable.offsetWidth) return;
+	/**
+	 * Callback invoked by `PaginationExtension` after computing breaks.
+	 * Draws subtle dashed lines ONLY for interior cuts inside >1-page tall blocks
+	 * (such as multi-page merged-cell tables where a widget cannot split <tr>).
+	 */
+	handleLayoutChange({ pageCount = 1, internalBreaks = [], enabled = false }) {
+		this.pageCount = pageCount;
+		if (!enabled || !this.enabled || !this.editable || !this.container) {
+			this.clearOverlay();
+			return;
+		}
 
-		const style = getComputedStyle(this.editable);
-		const padTop = parseFloat(style.paddingTop) || 0;
-		const padBottom = parseFloat(style.paddingBottom) || 0;
+		if (!internalBreaks.length) {
+			this.clearOverlay();
+			return;
+		}
 
-		const contentHeight = Math.max(
-			0,
-			this.editable.scrollHeight - padTop - padBottom
-		);
-		const pageCount = Math.max(1, Math.ceil((contentHeight - 1) / PAGE_HEIGHT_PX));
+		if (!this.overlay) {
+			this.overlay = document.createElement('div');
+			this.overlay.className = 'pagination-overlay';
+			this.overlay.setAttribute('aria-hidden', 'true');
+			this.container.appendChild(this.overlay);
+		}
 
-		// Position the overlay exactly over the editable canvas.
 		this.overlay.style.left = `${this.editable.offsetLeft}px`;
 		this.overlay.style.top = `${this.editable.offsetTop}px`;
 		this.overlay.style.width = `${this.editable.offsetWidth}px`;
 		this.overlay.style.height = `${this.editable.offsetHeight}px`;
 
 		const frag = document.createDocumentFragment();
+		for (const brk of internalBreaks) {
+			const dom = this.editor.view.nodeDOM(brk.pos);
+			if (!(dom instanceof HTMLElement)) continue;
+			const topPx = dom.offsetTop + brk.offsetWithinBlockPx;
 
-		for (let i = 1; i < pageCount; i++) {
-			const boundary = document.createElement('div');
-			boundary.className = 'pagination-boundary';
-			boundary.style.top = `${padTop + i * PAGE_HEIGHT_PX}px`;
-			frag.appendChild(boundary);
-		}
+			const line = document.createElement('div');
+			line.className = 'pagination-boundary';
+			line.style.top = `${topPx}px`;
+			frag.appendChild(line);
 
-		for (let n = 1; n <= pageCount; n++) {
 			const label = document.createElement('div');
 			label.className = 'pagination-page-label';
-			label.textContent = String(n);
-			label.style.top = `${padTop + (n - 1) * PAGE_HEIGHT_PX}px`;
+			label.textContent = `Page ${brk.pageNumber}`;
+			label.style.top = `${topPx}px`;
 			frag.appendChild(label);
 		}
 
 		this.overlay.textContent = '';
 		this.overlay.appendChild(frag);
+	}
+
+	clearOverlay() {
+		if (this.overlay && this.overlay.parentNode) {
+			this.overlay.parentNode.removeChild(this.overlay);
+		}
+		this.overlay = null;
 	}
 }
 

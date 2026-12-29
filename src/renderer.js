@@ -144,6 +144,39 @@ function getPdfPayload(editor) {
 	};
 }
 
+function showToast(message, type = 'success') {
+	const toast = document.createElement('div');
+	toast.className = 'toast toast-end toast-bottom z-50';
+	const alertEl = document.createElement('div');
+	const variantClass = type === 'error' ? 'alert-error' : 'alert-success';
+	alertEl.className = `alert ${variantClass} py-2 px-4 text-sm shadow-lg`;
+	alertEl.textContent = message;
+	toast.appendChild(alertEl);
+	document.body.appendChild(toast);
+	setTimeout(() => toast.remove(), 3500);
+}
+
+async function handleDirectPdfExport(editor, btn) {
+	const api = window.electronAPI;
+	if (!api?.exportPdfDirect) return;
+
+	if (btn) btn.disabled = true;
+	try {
+		const result = await api.exportPdfDirect(getPdfPayload(editor));
+		if (result?.success) {
+			const fileName = result.filePath.split('/').pop().split('\\').pop();
+			showToast(`PDF enregistré : ${fileName}`, 'success');
+		} else if (result && !result.canceled && result.error) {
+			alert(`Erreur PDF : ${result.error}`);
+		}
+	} catch (err) {
+		console.error('[PDF] Export failed:', err);
+		alert(`Erreur PDF : ${err.message}`);
+	} finally {
+		if (btn) btn.disabled = false;
+	}
+}
+
 /**
  * Switch the editor document direction/language live (FR LTR <-> AR RTL)
  * without reloading the window. App UI remains in French.
@@ -183,6 +216,10 @@ const editor = createTipTapEditor({
 		enabled: currentDocDir === 'ltr',
 		debounceMs: 800
 	}),
+	paginationOptions: {
+		enabled: paginationManager.enabled,
+		onLayoutChange: (info) => paginationManager.handleLayoutChange(info)
+	},
 	onUpdate: ({ editor: ed }) => {
 		if (hasContentChanged(ed)) {
 			markDirty();
@@ -242,6 +279,7 @@ function setupDirectionToggle(editor, toolbar) {
 function createNewDocument(editor, navbar) {
 	resetEditorContent(editor, '');
 	editor.commands.setGrammalecteEnabled(currentDocDir === 'ltr');
+	paginationManager.refresh();
 	window.currentFilePath = null;
 	document.title = t('appTitleNew');
 	navbar?.setFilePath(t('newDocument'));
@@ -397,10 +435,9 @@ function setupFileButtons(editor, navbar) {
 		updateZoom();
 	});
 
-	// Export PDF button
-	document.getElementById('export-pdf')?.addEventListener('click', () => {
-		api?.showPdfExport(getPdfPayload(editor));
-	});
+	// Export PDF button (direct save, no preview popup)
+	const exportPdfBtn = document.getElementById('export-pdf');
+	exportPdfBtn?.addEventListener('click', () => handleDirectPdfExport(editor, exportPdfBtn));
 
 	// Toggle pagination (A4 page boundaries) view
 	document.getElementById('toggle-pagination')?.addEventListener('click', () => {
@@ -467,7 +504,7 @@ function setupKeyboardShortcuts(editor, navbar) {
 
 			case e.key.toLowerCase() === 'p':
 				e.preventDefault();
-				api?.showPdfExport(getPdfPayload(editor));
+				handleDirectPdfExport(editor, document.getElementById('export-pdf'));
 				break;
 
 			case e.key === '=' || e.key === '+':

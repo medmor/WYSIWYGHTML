@@ -175,74 +175,76 @@ ipcMain.on('cancel-close', () => {
   // Window stays open, close was already prevented
 });
 
-// PDF export window
-let pdfWindow = null;
+// Direct PDF export (hidden offscreen BrowserWindow, no preview popup)
+ipcMain.handle('export-pdf-direct', async (event, data) => {
+  const defaultDir = store.getLastFileDir() || undefined;
+  const baseName = currentFilePath
+    ? `${path.basename(currentFilePath, path.extname(currentFilePath))}.pdf`
+    : 'document.pdf';
+  const defaultPath = defaultDir ? path.join(defaultDir, baseName) : baseName;
 
-ipcMain.on('show-pdf-export', (event, data) => {
-  pdfWindow = new BrowserWindow({
-    width: 800,
-    height: 1000,
-    icon: APP_ICON,
-    title: 'Exporter en PDF',
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js')
-    }
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Enregistrer en PDF',
+    defaultPath,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }]
   });
 
-  pdfWindow.loadFile('print.html');
+  if (canceled || !filePath) {
+    return { success: false, canceled: true };
+  }
 
-  pdfWindow.webContents.once('did-finish-load', () => {
-    pdfWindow.webContents.send('print-content', {
+  let printWindow = null;
+  try {
+    printWindow = new BrowserWindow({
+      show: false,
+      width: 794,
+      height: 1123,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        preload: path.join(__dirname, 'preload.js')
+      }
+    });
+
+    const readyPromise = new Promise((resolve) => {
+      const timeout = setTimeout(resolve, 6000);
+      const onReady = (evt) => {
+        if (printWindow && !printWindow.isDestroyed() && evt.sender === printWindow.webContents) {
+          clearTimeout(timeout);
+          ipcMain.removeListener('print-ready', onReady);
+          resolve();
+        }
+      };
+      ipcMain.on('print-ready', onReady);
+    });
+
+    await printWindow.loadFile('print.html');
+
+    printWindow.webContents.send('print-content', {
       content: data.content,
       styles: data.styles,
       margins: data.margins,
       dir: data.dir,
       lang: data.lang
     });
-  });
 
-  pdfWindow.on('closed', () => {
-    pdfWindow = null;
-  });
-});
+    await readyPromise;
 
-// Save to PDF directly
-ipcMain.handle('save-to-pdf', async (event, margins) => {
-  if (!pdfWindow || pdfWindow.isDestroyed()) {
-    return { success: false, error: 'Window not available' };
-  }
-
-  try {
-    const { filePath } = await dialog.showSaveDialog(pdfWindow, {
-      title: 'Enregistrer en PDF',
-      defaultPath: 'document.pdf',
-      filters: [{ name: 'PDF', extensions: ['pdf'] }]
-    });
-    
-    if (!filePath) {
-      return { success: false, error: 'Cancelled' };
-    }
-    
-    const pdfData = await pdfWindow.webContents.printToPDF({
+    const pdfData = await printWindow.webContents.printToPDF({
       pageSize: 'A4',
       printBackground: true,
-      margins: {
-        top: margins.top * 0.0393701,
-        bottom: margins.bottom * 0.0393701,
-        left: margins.left * 0.0393701,
-        right: margins.right * 0.0393701,
-        marginType: 'custom'
-      }
+      preferCSSPageSize: true
     });
-    
+
     fs.writeFileSync(filePath, pdfData);
-    
     return { success: true, filePath };
   } catch (err) {
-    console.error('[Main] PDF save error:', err);
+    console.error('[Main] Direct PDF export error:', err);
     return { success: false, error: err.message };
+  } finally {
+    if (printWindow && !printWindow.isDestroyed()) {
+      printWindow.destroy();
+    }
   }
 });
 

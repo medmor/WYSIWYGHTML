@@ -4,7 +4,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 	openFile: () => ipcRenderer.send('open-file'),
 	saveFile: (content) => ipcRenderer.send('save-file', content),
 	saveFileAs: (content) => ipcRenderer.send('save-file-as', content),
-	showPdfExport: (data) => ipcRenderer.send('show-pdf-export', data),
+	exportPdfDirect: (data) => ipcRenderer.invoke('export-pdf-direct', data),
+	notifyPrintReady: () => ipcRenderer.send('print-ready'),
 	closeWindow: () => ipcRenderer.send('close-window'),
 	cancelClose: () => ipcRenderer.send('cancel-close'),
 
@@ -29,7 +30,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
 	grammalecteCheck: (text, options) => ipcRenderer.invoke('grammalecte-check', text, options),
 	grammalecteSuggest: (word) => ipcRenderer.invoke('grammalecte-suggest', word),
 	grammalecteGetOptions: () => ipcRenderer.invoke('grammalecte-get-options'),
-	grammalecteSetOptions: (options) => ipcRenderer.invoke('grammalecte-set-options', options),
-
-	saveToPdf: (margins) => ipcRenderer.invoke('save-to-pdf', margins)
+	grammalecteSetOptions: (options) => ipcRenderer.invoke('grammalecte-set-options', options)
 });

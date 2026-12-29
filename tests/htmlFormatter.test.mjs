@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { parseIncomingHtml, cleanHtml, formatSaveHtml } from '../src/htmlFormatter.js';
 import { isValidImageUrl } from '../src/editor/resizableImage.js';
 import { mapTextRangeToPm } from '../src/grammalectePlugin.js';
+import { computePageBreaks } from '../src/editor/paginationExtension.js';
 
 let passed = 0;
 
@@ -87,6 +88,49 @@ test('Grammalecte text offset mapper maps across inline marks cleanly', () => {
 	assert.deepEqual(mapTextRangeToPm(segments, 4, 11), { from: 5, to: 12 });
 	assert.deepEqual(mapTextRangeToPm(segments, 0, 11), { from: 1, to: 12 });
 	assert.equal(mapTextRangeToPm(segments, 20, 25), null);
+});
+
+test('Pagination computes margin-aware page breaks with remaining-space spacer', () => {
+	const blocks = [
+		{ pos: 0, height: 600, marginTop: 0, marginBottom: 10 },
+		{ pos: 10, height: 350, marginTop: 10, marginBottom: 10 },
+		{ pos: 20, height: 200, marginTop: 10, marginBottom: 10 }
+	];
+	// Usable height = 1000px: block 0 (600) + gap (10) + block 1 (350) = 960 <= 1000; block 2 overflows!
+	const res = computePageBreaks(blocks, 1000);
+	assert.equal(res.pageCount, 2);
+	assert.equal(res.breaks.length, 1);
+	assert.deepEqual(res.breaks[0], { pos: 20, spacerPx: 40, pageFrom: 1, pageTo: 2 });
+});
+
+test('Pagination avoids orphan headings by pushing heading to next page with following block', () => {
+	const blocks = [
+		{ pos: 0, height: 900, marginTop: 0, marginBottom: 10 },
+		{ pos: 10, height: 40, marginTop: 10, marginBottom: 10, isHeading: true },
+		{ pos: 20, height: 120, marginTop: 10, marginBottom: 10 }
+	];
+	const res = computePageBreaks(blocks, 1000);
+	assert.equal(res.pageCount, 2);
+	assert.equal(res.breaks.length, 1);
+	// Break should be BEFORE the heading (pos: 10), not after it!
+	assert.equal(res.breaks[0].pos, 10);
+});
+
+test('Pagination handles giant >1-page tables with interior break offsets', () => {
+	const blocks = [
+		{ pos: 0, height: 300, marginTop: 0, marginBottom: 10 },
+		{ pos: 10, height: 1600, marginTop: 10, marginBottom: 10 },
+		{ pos: 20, height: 200, marginTop: 10, marginBottom: 10 }
+	];
+	const res = computePageBreaks(blocks, 1000);
+	assert.equal(res.pageCount, 3);
+	assert.equal(res.internalBreaks.length, 1);
+	assert.equal(res.internalBreaks[0].pos, 10);
+	assert.equal(res.internalBreaks[0].pageNumber, 2);
+	assert.equal(res.breaks.length, 1);
+	assert.equal(res.breaks[0].pos, 20);
+	assert.equal(res.breaks[0].pageFrom, 2);
+	assert.equal(res.breaks[0].pageTo, 3);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

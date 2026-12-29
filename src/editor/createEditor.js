@@ -27,6 +27,7 @@ import Superscript from '@tiptap/extension-superscript';
 import TextAlign from '@tiptap/extension-text-align';
 
 import { ResizableImage } from './resizableImage.js';
+import { PaginationExtension } from './paginationExtension.js';
 
 /**
  * Strip `colwidth` from rendered HTML while preserving semantic `colspan` and `rowspan`.
@@ -65,6 +66,7 @@ export function createTipTapEditor({
 	lang = 'fr',
 	getPlaceholder,
 	grammalecteExtension,
+	paginationOptions,
 	onUpdate,
 	onSelectionUpdate,
 	onTransaction
@@ -113,6 +115,10 @@ export function createTipTapEditor({
 	if (grammalecteExtension) {
 		extensions.push(grammalecteExtension);
 	}
+
+	extensions.push(
+		PaginationExtension.configure(paginationOptions || { enabled: false })
+	);
 
 	return new Editor({
 		element,

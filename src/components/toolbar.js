@@ -844,6 +844,9 @@ export function initToolbar(editor, options = {}) {
 				grammalecteBtn.classList.toggle('hidden', !visible);
 			}
 		},
-		setFullscreen
+		setFullscreen,
+		toggleFullscreen() {
+			setFullscreen(!isFullscreen);
+		}
 	};
 }

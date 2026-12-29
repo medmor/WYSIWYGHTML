@@ -24,6 +24,7 @@ import { PAGE, MARGIN_PRESETS_MM, PAGE_MARGIN_STORAGE_KEY } from './pageConfig.j
 // UI Components
 import { createNavbarHTML, initNavbar } from './components/navbar.js';
 import { initToolbar } from './components/toolbar.js';
+import { initFindReplace } from './components/findReplace.js';
 
 // French UI strings + document FR/AR direction helpers
 import {
@@ -232,24 +233,33 @@ const editor = createTipTapEditor({
 
 window.currentEditor = editor;
 
-// Initialize DaisyUI toolbar
+// Initialize DaisyUI toolbar & Find/Replace
 toolbar = initToolbar(editor, {
 	onFullscreenChange: () => paginationManager.refresh()
 });
 toolbar?.setGrammalecteVisible(currentDocDir === 'ltr');
+
+const findReplace = initFindReplace(editor);
 
 // Initial clean state
 markClean(editor);
 
 // Setup UI & IPC handlers
 setupFileButtons(editor, navbar);
+setupMenuActions(editor, navbar, toolbar, findReplace);
 setupIPCHandlers(editor, navbar, toolbar);
-setupKeyboardShortcuts(editor, navbar);
+setupKeyboardShortcuts(editor, navbar, toolbar, findReplace);
 setupUnsavedChangesProtection();
 setupDirectionToggle(editor, toolbar);
 
 // Initialize live pagination (binds to editor.view.dom)
 paginationManager.init(editor);
+navbar?.setPaginationActive(paginationManager.enabled);
+
+// Load persisted recent files into the Fichier > Fichiers récents submenu
+window.electronAPI?.getRecentFiles?.().then((files) => {
+	navbar?.setRecentFiles(files);
+});
 
 // Initialize AI sidebar
 initializeAIFeatures(editor);
@@ -276,13 +286,150 @@ function setupDirectionToggle(editor, toolbar) {
 	});
 }
 
+function computeDocumentStats(editor) {
+	const text = editor.state.doc.textBetween(0, editor.state.doc.content.size, ' ', ' ');
+	const trimmed = text.trim();
+	const words = trimmed ? trimmed.split(/\s+/).length : 0;
+	const chars = text.length;
+	const charsNoSpaces = text.replace(/\s+/g, '').length;
+
+	let blocks = 0;
+	let tables = 0;
+	let images = 0;
+	editor.state.doc.descendants((node) => {
+		if (node.type.name === 'paragraph' || node.type.name === 'heading') blocks += 1;
+		if (node.type.name === 'table') tables += 1;
+		if (node.type.name === 'image') images += 1;
+		return true;
+	});
+
+	return {
+		words,
+		chars,
+		charsNoSpaces,
+		blocks,
+		tables,
+		images,
+		pages: paginationManager.pageCount || 1
+	};
+}
+
+async function copyCleanHtml(editor) {
+	const html = getSaveContent(editor);
+	try {
+		await navigator.clipboard.writeText(html);
+		showToast('Code HTML copié dans le presse-papiers.', 'success');
+	} catch (err) {
+		console.error('[Clipboard] Failed to copy HTML:', err);
+		showToast('Impossible de copier dans le presse-papiers.', 'error');
+	}
+}
+
+function setupMenuActions(editor, navbar, toolbar, findReplace) {
+	const api = window.electronAPI;
+
+	navbar?.onOpenRecentFile((filePath) => {
+		if (checkUnsaved() && !confirm(t('unsavedPrompt'))) return;
+		api?.openFilePath?.(filePath);
+	});
+
+	navbar?.onMenuAction((action) => {
+		switch (action) {
+			case 'newFile':
+				if (checkUnsaved() && !confirm(t('unsavedPrompt'))) return;
+				createNewDocument(editor, navbar);
+				break;
+			case 'openFile':
+				if (checkUnsaved() && !confirm(t('unsavedPrompt'))) return;
+				api?.openFile?.();
+				break;
+			case 'clearRecentFiles':
+				api?.clearRecentFiles?.().then((files) => navbar?.setRecentFiles(files));
+				break;
+			case 'saveFile':
+				cancelAutosave();
+				if (window.currentFilePath) {
+					api?.saveFile?.(getSaveContent(editor));
+				} else {
+					api?.saveFileAs?.(getSaveContent(editor));
+				}
+				break;
+			case 'saveFileAs':
+				cancelAutosave();
+				api?.saveFileAs?.(getSaveContent(editor));
+				break;
+			case 'exportPdf':
+				handleDirectPdfExport(editor, document.getElementById('export-pdf'));
+				break;
+			case 'copyHtml':
+				copyCleanHtml(editor);
+				break;
+			case 'viewHtml':
+				navbar?.showHtmlSourceModal(getSaveContent(editor), () => copyCleanHtml(editor));
+				break;
+			case 'revealInFolder':
+				if (window.currentFilePath) {
+					api?.revealInFolder?.(window.currentFilePath);
+				}
+				break;
+			case 'undo':
+				editor.chain().focus().undo().run();
+				break;
+			case 'redo':
+				editor.chain().focus().redo().run();
+				break;
+			case 'find':
+				findReplace.open({ showReplace: false });
+				break;
+			case 'replace':
+				findReplace.open({ showReplace: true });
+				break;
+			case 'selectAll':
+				editor.chain().focus().selectAll().run();
+				break;
+			case 'clearFormat':
+				editor.chain().focus().unsetAllMarks().clearNodes().run();
+				break;
+			case 'checkGrammar':
+				editor.commands.checkGrammalecte?.();
+				break;
+			case 'togglePagination':
+				paginationManager.toggle();
+				navbar?.setPaginationActive(paginationManager.enabled);
+				break;
+			case 'toggleFullscreen':
+				toolbar?.toggleFullscreen?.();
+				break;
+			case 'zoomIn':
+				document.getElementById('zoom-in')?.click();
+				break;
+			case 'zoomOut':
+				document.getElementById('zoom-out')?.click();
+				break;
+			case 'zoomReset':
+				document.getElementById('zoom-reset')?.click();
+				break;
+			case 'toggleDirection':
+				document.getElementById('language-toggle')?.click();
+				break;
+			case 'toggleTheme':
+				navbar?.toggleTheme();
+				break;
+			case 'docStats':
+				navbar?.showDocStatsModal(computeDocumentStats(editor));
+				break;
+		}
+	});
+}
+
 function createNewDocument(editor, navbar) {
 	resetEditorContent(editor, '');
 	editor.commands.setGrammalecteEnabled(currentDocDir === 'ltr');
 	paginationManager.refresh();
 	window.currentFilePath = null;
+	window.electronAPI?.newFileReset?.();
 	document.title = t('appTitleNew');
-	navbar?.setFilePath(t('newDocument'));
+	navbar?.setFilePath(t('newDocument'), false);
 	markClean(editor);
 }
 
@@ -304,7 +451,7 @@ function setupIPCHandlers(editor, navbar, toolbar) {
 			window.currentFilePath = data.filePath;
 			const fileName = data.filePath.split('/').pop().split('\\').pop();
 			document.title = `WYSIWYG HTML Editor : ${fileName}`;
-			navbar?.setFilePath(fileName);
+			navbar?.setFilePath(fileName, true);
 			markClean(editor);
 			paginationManager.refresh();
 		} else {
@@ -317,11 +464,15 @@ function setupIPCHandlers(editor, navbar, toolbar) {
 			window.currentFilePath = data.filePath;
 			const fileName = data.filePath.split('/').pop().split('\\').pop();
 			document.title = `WYSIWYG HTML Editor : ${fileName}`;
-			navbar?.setFilePath(fileName);
+			navbar?.setFilePath(fileName, true);
 			markClean(editor);
 		} else {
 			alert(t('errorSave') + data.error);
 		}
+	});
+
+	api.onRecentFilesUpdated?.((files) => {
+		navbar?.setRecentFiles(files);
 	});
 
 	api.onShortcutNewFile(() => {
@@ -442,6 +593,7 @@ function setupFileButtons(editor, navbar) {
 	// Toggle pagination (A4 page boundaries) view
 	document.getElementById('toggle-pagination')?.addEventListener('click', () => {
 		paginationManager.toggle();
+		navbar?.setPaginationActive(paginationManager.enabled);
 	});
 
 	// Page margin selector
@@ -466,14 +618,30 @@ async function initializeAIFeatures(editor) {
 	window.aiFeatures = aiFeatures;
 }
 
-function setupKeyboardShortcuts(editor, navbar) {
+function setupKeyboardShortcuts(editor, navbar, toolbar, findReplace) {
 	const api = window.electronAPI;
 
 	document.addEventListener('keydown', (e) => {
+		if (e.key === 'F11') {
+			e.preventDefault();
+			toolbar?.toggleFullscreen?.();
+			return;
+		}
+
 		const isCtrl = e.ctrlKey || e.metaKey;
 		if (!isCtrl) return;
 
 		switch (true) {
+			case e.key.toLowerCase() === 'f':
+				e.preventDefault();
+				findReplace.open({ showReplace: false });
+				break;
+
+			case e.key.toLowerCase() === 'h':
+				e.preventDefault();
+				findReplace.open({ showReplace: true });
+				break;
+
 			case e.key.toLowerCase() === 'n' && !e.shiftKey:
 				e.preventDefault();
 				if (checkUnsaved() && !confirm(t('unsavedPrompt'))) return;

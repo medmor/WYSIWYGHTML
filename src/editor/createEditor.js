@@ -28,6 +28,7 @@ import TextAlign from '@tiptap/extension-text-align';
 
 import { ResizableImage } from './resizableImage.js';
 import { PaginationExtension } from './paginationExtension.js';
+import { FindReplaceExtension } from '../components/findReplace.js';
 
 /**
  * Strip `colwidth` from rendered HTML while preserving semantic `colspan` and `rowspan`.
@@ -117,7 +118,8 @@ export function createTipTapEditor({
 	}
 
 	extensions.push(
-		PaginationExtension.configure(paginationOptions || { enabled: false })
+		PaginationExtension.configure(paginationOptions || { enabled: false }),
+		FindReplaceExtension
 	);
 
 	return new Editor({

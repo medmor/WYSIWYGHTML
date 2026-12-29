@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
@@ -79,6 +79,36 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll();
 });
 
+function notifyRecentFilesUpdated() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('recent-files-updated', store.getRecentFiles());
+  }
+}
+
+function openFileByPath(sender, filePath) {
+  if (!filePath || !fs.existsSync(filePath)) {
+    store.removeRecentFile(filePath);
+    notifyRecentFilesUpdated();
+    sender.send('file-opened', {
+      success: false,
+      error: `Fichier introuvable : ${filePath}`
+    });
+    return;
+  }
+
+  fs.readFile(filePath, 'utf8', (err, data) => {
+    if (err) {
+      sender.send('file-opened', { success: false, error: err.message });
+      return;
+    }
+    currentFilePath = filePath;
+    store.set('lastFilePath', filePath);
+    store.addRecentFile(filePath);
+    notifyRecentFilesUpdated();
+    sender.send('file-opened', { success: true, content: data, filePath });
+  });
+}
+
 // IPC handlers for file operations
 ipcMain.on('open-file', (event) => {
   const defaultPath = store.getLastFileDir() || undefined;
@@ -91,18 +121,32 @@ ipcMain.on('open-file', (event) => {
     ]
   }).then(result => {
     if (!result.canceled && result.filePaths.length > 0) {
-      const filePath = result.filePaths[0];
-      fs.readFile(filePath, 'utf8', (err, data) => {
-        if (err) {
-          event.sender.send('file-opened', { success: false, error: err.message });
-          return;
-        }
-        currentFilePath = filePath;
-        store.set('lastFilePath', filePath);
-        event.sender.send('file-opened', { success: true, content: data, filePath: filePath });
-      });
+      openFileByPath(event.sender, result.filePaths[0]);
     }
   });
+});
+
+ipcMain.on('open-file-path', (event, filePath) => {
+  openFileByPath(event.sender, filePath);
+});
+
+ipcMain.handle('get-recent-files', () => store.getRecentFiles());
+
+ipcMain.handle('clear-recent-files', () => {
+  const updated = store.clearRecentFiles();
+  notifyRecentFilesUpdated();
+  return updated;
+});
+
+ipcMain.on('reveal-in-folder', (_event, filePath) => {
+  const target = filePath || currentFilePath;
+  if (target && fs.existsSync(target)) {
+    shell.showItemInFolder(target);
+  }
+});
+
+ipcMain.on('new-file-reset', () => {
+  currentFilePath = null;
 });
 
 ipcMain.on('save-file', (event, content) => {
@@ -113,6 +157,8 @@ ipcMain.on('save-file', (event, content) => {
         return;
       }
       store.set('lastFilePath', currentFilePath);
+      store.addRecentFile(currentFilePath);
+      notifyRecentFilesUpdated();
       event.sender.send('file-saved', { success: true, filePath: currentFilePath });
     });
   } else {
@@ -132,6 +178,8 @@ ipcMain.on('save-file', (event, content) => {
             return;
           }
           store.set('lastFilePath', result.filePath);
+          store.addRecentFile(result.filePath);
+          notifyRecentFilesUpdated();
           event.sender.send('file-saved', { success: true, filePath: result.filePath });
         });
       }
@@ -156,6 +204,8 @@ ipcMain.on('save-file-as', (event, content) => {
           return;
         }
         store.set('lastFilePath', result.filePath);
+        store.addRecentFile(result.filePath);
+        notifyRecentFilesUpdated();
         event.sender.send('file-saved', { success: true, filePath: result.filePath });
       });
     }

@@ -2,6 +2,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
 	openFile: () => ipcRenderer.send('open-file'),
+	openFilePath: (filePath) => ipcRenderer.send('open-file-path', filePath),
+	newFileReset: () => ipcRenderer.send('new-file-reset'),
+	revealInFolder: (filePath) => ipcRenderer.send('reveal-in-folder', filePath),
+	getRecentFiles: () => ipcRenderer.invoke('get-recent-files'),
+	clearRecentFiles: () => ipcRenderer.invoke('clear-recent-files'),
 	saveFile: (content) => ipcRenderer.send('save-file', content),
 	saveFileAs: (content) => ipcRenderer.send('save-file-as', content),
 	exportPdfDirect: (data) => ipcRenderer.invoke('export-pdf-direct', data),
@@ -14,6 +19,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 	},
 	onFileSaved: (callback) => {
 		ipcRenderer.on('file-saved', (event, data) => callback(data));
+	},
+	onRecentFilesUpdated: (callback) => {
+		ipcRenderer.on('recent-files-updated', (event, files) => callback(files));
 	},
 	onShortcutNewFile: (callback) => {
 		ipcRenderer.on('shortcut-new-file', () => callback());

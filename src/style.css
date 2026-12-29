@@ -62,6 +62,107 @@ body {
 	flex-shrink: 0;
 }
 
+/* Desktop Menu Bar (Fichier · Édition · Affichage + Submenus) */
+.menubar-item {
+	position: relative;
+}
+
+.menubar-panel {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	z-index: 70;
+}
+
+.menubar-panel.hidden,
+.menu-submenu.hidden,
+.find-replace-bar.hidden {
+	display: none;
+}
+
+.menu-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	padding: 6px 12px;
+	font-size: 0.8125rem;
+	text-align: left;
+	background: transparent;
+	border: none;
+	cursor: pointer;
+	color: inherit;
+	transition: background-color 0.1s ease;
+}
+
+.menu-row:hover:not(:disabled) {
+	background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.menu-row:disabled {
+	opacity: 0.42;
+	cursor: not-allowed;
+}
+
+.menu-row-recent {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 1px;
+	padding: 6px 12px;
+}
+
+.menu-row-recent > span {
+	max-width: 100%;
+}
+
+.menu-kbd {
+	font-size: 0.7rem;
+	opacity: 0.55;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	white-space: nowrap;
+}
+
+.menu-sep {
+	height: 1px;
+	margin: 4px 8px;
+	background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.menu-submenu-wrap {
+	position: relative;
+}
+
+.menu-submenu {
+	position: absolute;
+	top: -6px;
+	left: 100%;
+	margin-left: 2px;
+	z-index: 75;
+	max-height: 70vh;
+	overflow-y: auto;
+}
+
+/* Floating Find & Replace Bar + View-Only Search Highlights */
+.find-replace-bar {
+	position: fixed;
+	top: 98px;
+	right: 20px;
+	z-index: 65;
+	width: 380px;
+	max-width: calc(100vw - 32px);
+}
+
+.find-match {
+	background-color: rgba(250, 204, 21, 0.45);
+	border-radius: 2px;
+}
+
+.find-match-active {
+	background-color: rgba(249, 115, 22, 0.65);
+	outline: 1px solid #ea580c;
+}
+
 /* Main App Layout */
 .app-container {
 	display: flex;

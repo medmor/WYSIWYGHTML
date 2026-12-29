@@ -247,6 +247,8 @@ function createFloatingImageMarkup() {
 			</button>
 		</div>
 		<span class="toolbar-divider"></span>
+		<button type="button" id="context-image-edit-url" class="btn btn-outline btn-xs" title="Modifier l'URL de l'image">URL</button>
+		<span class="toolbar-divider"></span>
 		<label class="flex items-center gap-1">
 			<span class="opacity-70">Alt :</span>
 			<input type="text" id="context-image-alt" class="input input-bordered input-xs w-40" placeholder="Texte alternatif..." />
@@ -322,7 +324,7 @@ function createModalsMarkup() {
 	<!-- Image URL Modal -->
 	<dialog id="modal-image" class="modal">
 		<div class="modal-box max-w-md">
-			<h3 class="font-bold text-base mb-3">Insérer une image par URL</h3>
+			<h3 id="modal-image-title" class="font-bold text-base mb-3">Insérer une image par URL</h3>
 			<form id="form-image" class="flex flex-col gap-3">
 				<label class="form-control w-full">
 					<span class="label-text text-sm mb-1">URL complète de l'image (http:// ou https://)</span>
@@ -335,7 +337,7 @@ function createModalsMarkup() {
 				<p id="modal-image-error" class="text-error text-xs hidden"></p>
 				<div class="modal-action mt-2">
 					<button type="button" class="btn btn-ghost btn-sm" data-close-modal="modal-image">Annuler</button>
-					<button type="submit" class="btn btn-primary btn-sm">Insérer</button>
+					<button type="submit" id="modal-image-submit" class="btn btn-primary btn-sm">Insérer</button>
 				</div>
 			</form>
 		</div>
@@ -452,18 +454,33 @@ export function initToolbar(editor, options = {}) {
 	});
 
 	const imageModal = document.getElementById('modal-image');
+	const imageModalTitle = document.getElementById('modal-image-title');
+	const imageModalSubmit = document.getElementById('modal-image-submit');
 	const imageForm = document.getElementById('form-image');
 	const imageUrlInput = document.getElementById('modal-image-url');
 	const imageAltInput = document.getElementById('modal-image-alt');
 	const imageErrorEl = document.getElementById('modal-image-error');
+	let editingImagePos = null;
 
-	function openImageModal() {
-		imageUrlInput.value = '';
-		imageAltInput.value = '';
+	function openImageModal(editPos = null) {
+		editingImagePos = typeof editPos === 'number' ? editPos : null;
+		const existingNode = editingImagePos !== null ? editor.state.doc.nodeAt(editingImagePos) : null;
+		const isEdit = Boolean(existingNode && existingNode.type.name === 'image');
+
+		if (imageModalTitle) {
+			imageModalTitle.textContent = isEdit ? "Modifier l'URL de l'image" : 'Insérer une image par URL';
+		}
+		if (imageModalSubmit) {
+			imageModalSubmit.textContent = isEdit ? 'Enregistrer' : 'Insérer';
+		}
+
+		imageUrlInput.value = isEdit ? (existingNode.attrs.src || '') : '';
+		imageAltInput.value = isEdit ? (existingNode.attrs.alt || '') : '';
 		imageErrorEl.textContent = '';
 		imageErrorEl.classList.add('hidden');
 		imageModal.showModal();
 		imageUrlInput.focus();
+		if (isEdit) imageUrlInput.select();
 	}
 
 	imageForm.addEventListener('submit', (e) => {
@@ -475,6 +492,23 @@ export function initToolbar(editor, options = {}) {
 			imageErrorEl.classList.remove('hidden');
 			return;
 		}
+		if (typeof editingImagePos === 'number') {
+			const targetNode = editor.state.doc.nodeAt(editingImagePos);
+			if (targetNode && targetNode.type.name === 'image') {
+				editor.view.dispatch(
+					editor.state.tr.setNodeMarkup(editingImagePos, undefined, {
+						...targetNode.attrs,
+						src: url,
+						alt: alt || null
+					})
+				);
+				editor.commands.focus();
+				editingImagePos = null;
+				imageModal.close();
+				return;
+			}
+		}
+		editingImagePos = null;
 		editor.chain().focus().setImage({ src: url, alt: alt || undefined }).run();
 		imageModal.close();
 	});
@@ -736,10 +770,28 @@ export function initToolbar(editor, options = {}) {
 
 	// ---- Floating Image Toolbar ----
 	const imageBar = document.getElementById('image-floating-toolbar');
+	const contextImageEditUrl = document.getElementById('context-image-edit-url');
 	const contextImageAlt = document.getElementById('context-image-alt');
 	const contextImageAltApply = document.getElementById('context-image-alt-apply');
 	const contextImageDelete = document.getElementById('context-image-delete');
 	let activeImagePos = null;
+
+	contextImageEditUrl?.addEventListener('click', () => {
+		const pos = editor.isActive('image') ? editor.state.selection.from : activeImagePos;
+		if (typeof pos === 'number') {
+			openImageModal(pos);
+		}
+	});
+
+	editor.view.dom.addEventListener('dblclick', (e) => {
+		const imgEl = e.target instanceof Element ? e.target.closest('.tiptap-image-view img') : null;
+		if (!imgEl) return;
+		const pos = editor.isActive('image') ? editor.state.selection.from : activeImagePos;
+		if (typeof pos === 'number') {
+			e.preventDefault();
+			openImageModal(pos);
+		}
+	});
 
 	function getActiveImageElement() {
 		try {
